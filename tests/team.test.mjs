@@ -72,7 +72,7 @@ test('두 에이전트가 전용 브랜치 작업 트리에서 교대로 작업�
 
 test('사용자 결정이 필요하면 멈추고 다음 요청에서 같은 팀·세션으로 이어감',async()=>fixture(async dir=>{
   const root=await project(dir);
-  const first=await run(root,request('게임을 만들어줘'),[async()=>turn('조작 방식을 정해 주세요','need_user',{session:'claude-1',question:'키보드와 마우스 중 무엇을 쓸까요?'})]);
+  const first=await run(root,request('게임을 만들어줘'),[async()=>turn('조작 방식을 정해 주세요','need_user',{session:'claude-1',question:'키보드와 마우스 중 무엇을 쓸까요?'}),async()=>{const r=turn('사용자가 직접 정할 조작 방식이 필요함을 확인했습니다','need_user',{session:'gpt-1'});r.report.blockerReview='confirmed';return r;}]);
   assert.equal(first.final.status,'need_user');assert.match(first.final.text,/키보드와 마우스/);
   const second=await run(root,request('키보드로 해줘'),[async(id,p,o)=>{await writeFile(path.join(o.cwd,'game.mjs'),'// keyboard\n');return turn('키보드 조작을 구현했습니다','continue',{session:'claude-1'});},async()=>turn('확인했습니다','done',{session:'gpt-1'}),async()=>turn('동의합니다','done',{session:'claude-1'})]);
   assert.equal(second.final.status,'complete');assert.equal(second.calls[0].options.session,'claude-1');assert.equal(second.calls[0].options.cwd,first.calls[0].options.cwd);

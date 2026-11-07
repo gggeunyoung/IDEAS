@@ -2,7 +2,7 @@ import {readFile,realpath} from 'node:fs/promises';
 import path from 'node:path';
 
 export const projectGuidePath='docs/PROJECT_GUIDE.md';
-export const collaborationPolicyInfo={version:1,understandingDefault:true,independentPlans:true,guidePath:projectGuidePath};
+export const collaborationPolicyInfo={version:1,continuityVersion:1,understandingDefault:true,independentPlans:true,guidePath:projectGuidePath};
 export const guideSections=['목표와 완료 조건','구조와 데이터 흐름','핵심 로직','설계 선택과 대안','실행과 검증','한계와 다음 단계','직접 확인할 질문'];
 
 export function understandingInstructions(){return `

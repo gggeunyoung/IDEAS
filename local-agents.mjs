@@ -74,7 +74,7 @@ export function runProcess(command,args,{cwd,env,input='',signal,timeout=90000,l
     const kill=()=>{try{if(process.platform==='win32')child.kill('SIGTERM');else process.kill(-child.pid,'SIGTERM');}catch{};
       killTimer=setTimeout(()=>{try{if(process.platform==='win32')child.kill('SIGKILL');else process.kill(-child.pid,'SIGKILL');}catch{}},1500);killTimer.unref();};
     const abort=()=>{reason=new Error('로컬 AI 호출을 중단했습니다.');kill();};
-    const timer=setTimeout(()=>{reason=new Error('로컬 AI 응답 시간이 초과됐습니다.');kill();},timeout);timer.unref();
+    const timer=setTimeout(()=>{const duration=timeout>=60000?`${Math.round(timeout/6000)/10}분`:`${Math.max(1,Math.ceil(timeout/1000))}초`;reason=Object.assign(new Error(`로컬 AI 한 차례 제한 ${duration}을 넘겨 응답 시간이 초과됐습니다. 활동 중이어도 이 제한은 적용됩니다.`),{code:'AI_TIMEOUT',timeoutMs:timeout});kill();},timeout);timer.unref();
     const cleanup=()=>{finished=true;clearTimeout(timer);if(!reason)clearTimeout(killTimer);signal?.removeEventListener('abort',abort);};
     child.on('error',()=>{cleanup();reject(new Error('CLI를 실행하지 못했습니다. 설치 경로를 확인하세요.'));});
     for(const [stream,key] of [[child.stdout,'stdout'],[child.stderr,'stderr']]){stream.setEncoding('utf8');stream.on('data',chunk=>{
@@ -232,6 +232,7 @@ export function parseTeamTurn(id,raw){
   if(failed)throw new Error(network?'네트워크 연결에 실패해 이번 차례를 진행하지 못했습니다. 인터넷 연결을 확인하세요.':'CLI가 차례를 완료하지 못했습니다. 로그인·구독 한도·CLI 설정을 확인하세요.');
   let report;try{report=JSON.parse(text);}catch{report={message:text||'요약 없이 차례를 마쳤습니다.',status:'continue',next:'',question:''};}
   if(!['continue','done','need_user'].includes(report.status))report.status='continue';
+  if(!['none','resolved','confirmed','deferred'].includes(report.blockerReview))report.blockerReview='none';
   for(const key of ['message','workNotes','next','question'])report[key]=typeof report[key]==='string'?report[key].slice(0,key==='message'?12000:4000):'';
   return {session,report,usage,actions,model};
 }
