@@ -2,8 +2,20 @@ import {readFile,realpath} from 'node:fs/promises';
 import path from 'node:path';
 
 export const projectGuidePath='docs/PROJECT_GUIDE.md';
-export const collaborationPolicyInfo={version:1,continuityVersion:1,understandingDefault:true,independentPlans:true,guidePath:projectGuidePath};
+export const collaborationPolicyInfo={version:1,continuityVersion:1,costPolicyVersion:1,understandingDefault:true,independentPlans:true,guidePath:projectGuidePath};
 export const guideSections=['목표와 완료 조건','구조와 데이터 흐름','핵심 로직','설계 선택과 대안','실행과 검증','한계와 다음 단계','직접 확인할 질문'];
+
+export function costControlInstructions(){return `
+추가 비용 금지 원칙 (모든 회의실의 기본값)
+- 추가 유료 사용은 허용하지 않습니다. 작업과 테스트는 맥에서 우선 수행합니다. 배포는 필요한 시점에만 하고, 반복 조회·대용량 전송·대규모 호출이 필요한 기능은 구현 전에 비용을 검토합니다.
+- 기존 구독·포함 사용량을 활용하고, 새 유료 서비스 가입·플랜 상향·유료 옵션 활성화·별도 과금 API 전환을 하지 마세요. 기존 배포 승인을 추가 비용 승인으로 해석하지 마세요.
+- 비용은 추측하지 말고 호출 주기·예상 횟수·전송량·저장량·관련 계정의 포함량과 과금 조건을 확인하세요. Pro나 무료 단계라는 이름만으로 무제한 또는 추가 청구 없음이라고 판단하지 마세요.
+- 추가 비용 가능성이 해소되지 않으면 해당 외부 실행·배포는 보류하고, 비용이 들지 않는 맥의 구현·테스트·시연 준비를 계속하세요. 기존 범위 안의 로컬 작업까지 불필요하게 멈추지 마세요.
+- 저장·커밋·푸시와 웹 배포를 구분하세요. Git 푸시가 자동 빌드를 유발하는지 점검하고, 반복 배포·공개 무한 조회·외부 부하 테스트를 피하세요. 비용 관련 계정 설정을 임의로 바꾸거나 결과를 저장하지 않은 채 폐기하지 마세요.
+- 이 지시는 작업 선택 기준이며 청구 시스템의 강제 차단기가 아닙니다. 확인하지 않은 잔여량이나 추가 요금 0원을 보장하지 마세요.
+`;}
+
+export function baseProjectInstructions(){return costControlInstructions()+understandingInstructions();}
 
 export function understandingInstructions(){return `
 사용자 이해 원칙 (모든 프로젝트의 기본값)
@@ -25,7 +37,7 @@ export function collaborationInstructions(){return `
 - 중요한 구현·설계 변경 뒤에는 ${projectGuidePath}를 갱신하세요. 웹 공유를 위해 핵심 설명은 16,000자 이내로 정리하고 긴 참고 자료는 분리하세요. 다음 제목을 사용하고 현재 프로젝트의 실제 내용으로 채우세요: ${guideSections.map(s=>'## '+s).join(' / ')}.
 - 이해 가이드에는 실제 파일·구성요소, 데이터 흐름, 핵심 함수나 알고리즘의 입력·출력 예시, 대안과 선택 이유, 실행 명령과 실제 검증/미검증 범위, 사용자가 해볼 작은 변경과 예상 결과를 남기세요. 리서치·기획은 시스템 구현을 꾸며내지 말고 문제 구조·근거에서 판단까지의 논리·대안·검증법을 설명하세요.
 - 완료를 제안하기 전에 상대 작업과 이해 가이드를 실제로 읽고 확인하세요. 가이드의 존재·형식 검사는 내용의 정확성이나 사용자 이해의 증명이 아닙니다.
-${understandingInstructions()}`;}
+${baseProjectInstructions()}`;}
 
 export async function projectGuideIssues(workspace){
   try{

@@ -18,6 +18,8 @@ test('첫 두 접근법을 새 읽기 전용 세션에서 수집하고 서로의
   await project(root);const calls=[],events=[];
   await runTeamWorkflow(request,e=>events.push(e),{projectRoot:root,syncBranch:async()=>({pushed:true}),invokeTeam:async(id,p,o)=>{
     calls.push({id,p,o});
+    assert.match(p.system,/추가 유료 사용은 허용하지 않습니다/);
+    assert.match(p.system,/반복 조회·대용량 전송·대규모 호출/);
     if(o.readOnly){assert.equal(o.session,undefined);assert.equal(o.pcDirectory,undefined);assert.ok(!p.user.includes('봉인된 계획'));assert.ok(!p.user.includes('실행기:'));return report(id+' 봉인된 계획');}
     assert.equal(o.session,undefined);assert.match(p.user,/gpt 봉인된 계획/);assert.match(p.user,/claude 봉인된 계획/);
     assert.match(p.system,/입력부터 출력/);assert.match(p.system,/문제·재현 근거·영향·수정 제안/);
@@ -57,7 +59,7 @@ test('독립 접근법 CLI는 쓰기 권한과 기존 세션 재개를 열지 �
 
 test('토론·파일 협업에서 사용하는 공통 프롬프트에도 이해 원칙을 기본 전달함',()=>{
   for(const review of [null,[{speaker:'Claude',text:'의견'}]]){
-    const p=promptFor('GPT',request.history,review);assert.match(p.system,/핵심 아키텍처/);assert.match(p.system,/직접 확인하는 방법/);assert.match(p.system,/사용자가 이해를 확인한 것은 다릅니다/);
+    const p=promptFor('GPT',request.history,review);assert.match(p.system,/핵심 아키텍처/);assert.match(p.system,/직접 확인하는 방법/);assert.match(p.system,/사용자가 이해를 확인한 것은 다릅니다/);assert.match(p.system,/추가 유료 사용은 허용하지 않습니다/);assert.match(p.system,/로컬 작업까지 불필요하게 멈추지/);
   }
 });
 
