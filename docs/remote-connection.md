@@ -48,7 +48,7 @@ npm run service:remove
 
 현재 중계는 Cloudflare Quick Tunnel이다. 주소 변경은 자동 등록하지만 Quick Tunnel은 개발·검증용으로 SLA를 제공하지 않는다. 고정된 이름의 정식 Tunnel로 교체하는 것은 다음 운영 개선이다. [Cloudflare 공식 제한](https://developers.cloudflare.com/tunnel/get-started/quick-tunnels/).
 
-Vercel Hobby의 기존 무료 사용량 범위에서 Functions와 소량의 비공개 Blob을 사용한다. 유료 플랜 전환이나 별도 AI API 결제는 하지 않았다. 무료 한도를 초과하면 사용이 제한될 수 있다. GPT·Claude는 기존 계정의 구독 사용량을 소비한다. [Vercel Blob 요금](https://vercel.com/docs/vercel-blob/usage-and-pricing), [Vercel Functions 제한](https://vercel.com/docs/functions/limitations).
+초기에는 Vercel Hobby의 Functions와 소량의 비공개 Blob을 사용했다. 2026-10-28 운영 확인 기록에는 Pro 전환과 유휴 조회 절감 배포가 확인된다. Pro도 사용량에 따라 추가 비용이 생긴다. GPT·Claude CLI는 기존 AI 구독 사용량을 소비하며 Vercel 중계 비용과 별개다. 현재 요금·설정 확인 범위와 남은 운영 위험은 [2026-11-08 비용 점검](vercel-cost-review-2026-11-08.md)을 참고한다. [Vercel Blob 요금](https://vercel.com/docs/vercel-blob/usage-and-pricing), [Vercel Functions 요금](https://vercel.com/docs/functions/usage-and-pricing).
 
 ## 검증
 

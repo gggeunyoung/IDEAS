@@ -1,3 +1,5 @@
+> 2026-11-08 비용 조사: docs/vercel-cost-review-2026-11-08.md 참조. 비용 절감 회귀 검사38개 통과. 팀 설정 조회403으로 재승인 요청 중이며 실제 예산·자동 중지·CDN 단계는 미확인이다. 결제·운영 설정을 변경하지 않았다.
+
 > 2026-11-08 01:28 KST 적용 완료: 유휴 상태에서 맥 상주 서비스를 재시작했다. 새 인스턴스·테스트 로그인 세션 유지·collaborationPolicy.continuityVersion=1 확인. 기존 1/16차례 종료 기록은 수정 전 프로세스에서 GPT만 호출한 실행이다. 새 실제 AI 회의는 시작하지 않았다.
 
 > 이전 적용 보류 기록(아래 완료 확인으로 해소): `33b43c7`은 origin/master 푸시 완료. 위키레이더 새 작업 `438a73b0-4a25-4dfa-bf6e-f296fb1b3c44` 실행으로 서비스 재시작을 차단했다. 현재 실행 중인 작업을 끊지 말 것. 유휴 상태에서 `.runtime/apply-continuity.mjs` 실행 후 config의 `collaborationPolicy.continuityVersion === 1`과 테스트 세션 유지를 확인할 것. 자동 적용 예약 없음.
