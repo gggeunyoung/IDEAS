@@ -31,7 +31,7 @@ test('대화방 API는 대화를 방별 저장하고 Git 저장과 파일 작업
     const request={roomId:room.id,mode:'subscription',workflow:'discuss',participants:['gpt','claude'],review:true,history:[{speaker:'사용자',text:'서로 다른 관점으로 생각해줘'}]};
     const meeting=await post('/api/meeting',request);assert.equal(meeting.status,200);const events=(await meeting.text()).trim().split('\n').map(JSON.parse);
     assert.equal(calls,4);assert.equal(events.filter(e=>e.type==='answer').length,4);assert.ok(!events.some(e=>e.type==='git'));assert.equal(saves,0);
-    assert.equal((await (await fetch(base+'/api/session'+scope)).json()).messages.length,5);
+    assert.equal((await (await fetch(base+'/api/session'+scope)).json()).messages.length,6);
     assert.deepEqual((await (await fetch(base+'/api/session')).json()).messages,[]);
     const artifact=events.find(e=>e.type==='artifact');assert.match(await (await fetch(base+artifact.url)).text(),/대화 답변/);
     assert.equal((await fetch(base+artifact.url.replace(room.id,'platform'))).status,404);
@@ -61,9 +61,9 @@ test('방별 자료·대화·결과 다운로드는 다른 방과 분리됨',asy
     const body={roomId:room.id,mode:'subscription',participants:['gpt'],review:false,files:['README.md'],history:[{speaker:'사용자',text:'자료 읽기'}]};
     const response=await fetch(base+'/api/meeting'+scope,{method:'POST',headers:{Origin:base,'Content-Type':'application/json'},body:JSON.stringify(body)});assert.equal(response.status,200);
     const events=(await response.text()).trim().split('\n').map(JSON.parse);const artifact=events.find(e=>e.type==='artifact');assert.ok(artifact.url.includes(room.id));assert.deepEqual(savedScopes,[[`conversations/${artifact.id}.md`]]);assert.ok(events.some(e=>e.type==='git'&&e.scope==='room'&&e.status==='pushed'));
-    assert.match(await (await fetch(base+artifact.url)).text(),/two 결과/);
+    const minutes=await (await fetch(base+artifact.url)).text();assert.match(minutes,/two 결과/);assert.match(minutes,/필요한 추가 정보·질문/);
     assert.equal((await fetch(base+artifact.url.replace(room.id,'platform'))).status,404);
-    assert.equal((await (await fetch(base+'/api/session'+scope)).json()).messages.at(-1).text,'two 결과');
+    const saved=(await (await fetch(base+'/api/session'+scope)).json()).messages;assert.equal(saved.findLast(m=>m.type==='answer').text,'two 결과');assert.equal(saved.at(-1).type,'summary');
     assert.deepEqual((await (await fetch(base+'/api/session')).json()).messages,[]);
     assert.equal((await fetch(base+'/api/files?roomId=not-registered')).status,404);
     assert.equal((await fetch(base+'/api/session'+scope,{method:'POST',headers:{Origin:'https://outside.invalid','Content-Type':'application/json'},body:'{"reset":true}'})).status,403);

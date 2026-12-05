@@ -1,11 +1,12 @@
+import {closingNotesSchema} from './meeting-summary.mjs';
 import {mkdir,writeFile,readFile,readdir,lstat} from 'node:fs/promises';
 import path from 'node:path';
 import {randomUUID} from 'node:crypto';
 import {containsSensitive} from './project-context.mjs';
 
 export const bundleSchema={
-  type:'object',additionalProperties:false,required:['summary','files'],
-  properties:{summary:{type:'string'},files:{type:'array',minItems:1,maxItems:5,items:{
+  type:'object',additionalProperties:false,required:['summary','files','closingNotes'],
+  properties:{closingNotes:closingNotesSchema,summary:{type:'string'},files:{type:'array',minItems:1,maxItems:5,items:{
     type:'object',additionalProperties:false,required:['path','content'],
     properties:{path:{type:'string'},content:{type:'string'}}
   }}}

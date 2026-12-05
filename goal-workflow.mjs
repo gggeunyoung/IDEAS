@@ -1,3 +1,4 @@
+import {closingNotesSchema,notesFromText} from './meeting-summary.mjs';
 import {mkdir,writeFile,readFile,realpath} from 'node:fs/promises';
 import path from 'node:path';
 import {createHash} from 'node:crypto';
@@ -11,7 +12,7 @@ export function goalBudget(value={}){
   if(!Number.isInteger(minutes)||minutes<10||minutes>120||!Number.isInteger(maxCalls)||maxCalls<4||maxCalls>24)throw new Error('목표 실행 예산은 10~120분, AI 호출 4~24회입니다.');
   return {minutes,maxCalls};
 }
-export const reviewSchema={type:'object',additionalProperties:false,required:['verdict','summary','remaining','fieldChecks','suggestions'],properties:{verdict:{type:'string',enum:['continue','complete','field_pending','blocked']},summary:{type:'string'},remaining:{type:'array',items:{type:'string'}},fieldChecks:{type:'array',items:{type:'string'}},suggestions:{type:'array',items:{type:'string'}}}};
+export const reviewSchema={type:'object',additionalProperties:false,required:['verdict','summary','remaining','fieldChecks','suggestions','closingNotes'],properties:{closingNotes:closingNotesSchema,verdict:{type:'string',enum:['continue','complete','field_pending','blocked']},summary:{type:'string'},remaining:{type:'array',items:{type:'string'}},fieldChecks:{type:'array',items:{type:'string'}},suggestions:{type:'array',items:{type:'string'}}}};
 function parseReview(text){
   const r=JSON.parse(text);
   if(!['continue','complete','field_pending','blocked'].includes(r.verdict)||typeof r.summary!=='string'||r.summary.length>3000||!['remaining','fieldChecks'].every(k=>Array.isArray(r[k])&&r[k].length<=20&&r[k].every(s=>typeof s==='string'&&s.length<=1500)))throw new Error('검토 결과 형식이 올바르지 않습니다.');
@@ -58,13 +59,13 @@ export async function runGoalWorkflow(request,emit,{env=process.env,invokeLocal=
     while(calls<budget.maxCalls&&now()-started<budget.minutes*60000){
       cycle++;
       try{
-        const answer=await call(request.writer,'implement',{system:base,user:`목표:\n${goal}\n\n선택한 자료:\n${context||'없음'}\n\n이전 파일 전체:\n${bundle?bundleText(bundle):'아직 없음'}\n\n실제 실행/검토 피드백:\n${feedback}\n\n이번은 ${cycle}차 구현입니다. 실행 가능한 파일 전체를 제출하세요. index.html(웹 작업인 경우), 동작 로직, 의미 있는 .test.mjs 자동 테스트, README(실행법·완료 기준·현장 검증 절차)를 포함하세요. 최소 예제를 만들고 개선하세요. 파일은 최대 5개, 개별 16,000자, 합계 32,000자 이내. 이전에 만든 필요한 파일도 모두 포함해야 합니다. 생략하면 삭제됩니다. 다음 검토가 가능하도록 구현 결과와 남은 조건을 summary에 정확히 적으세요. JSON {summary,files:[{path,content}]}만 반환하세요.`},bundleSchema);
+        const answer=await call(request.writer,'implement',{system:base,user:`목표:\n${goal}\n\n선택한 자료:\n${context||'없음'}\n\n이전 파일 전체:\n${bundle?bundleText(bundle):'아직 없음'}\n\n실제 실행/검토 피드백:\n${feedback}\n\n이번은 ${cycle}차 구현입니다. 실행 가능한 파일 전체를 제출하세요. index.html(웹 작업인 경우), 동작 로직, 의미 있는 .test.mjs 자동 테스트, README(실행법·완료 기준·현장 검증 절차)를 포함하세요. 최소 예제를 만들고 개선하세요. 파일은 최대 5개, 개별 16,000자, 합계 32,000자 이내. 이전에 만든 필요한 파일도 모두 포함해야 합니다. 생략하면 삭제됩니다. 다음 검토가 가능하도록 구현 결과와 남은 조건을 summary에 정확히 적으세요. JSON {summary,files:[{path,content}],closingNotes:{answers:[],decisions:[],questions:[]}}만 반환하세요.`},bundleSchema);
         const next=parseBundle(answer.text);combined.throwIfAborted();
         // Each revision uses its own immutable folder: omitted files cannot become stale test inputs.
         const revision=path.join(workspace,'revision-'+cycle);await mkdir(revision,{mode:0o700});
         for(const f of next.files){const full=path.join(revision,f.path);await mkdir(path.dirname(full),{recursive:true});await writeFile(full,f.content,{mode:0o600,flag:'wx'});}
         bundle=next;const hash=createHash('sha256').update(JSON.stringify(bundle.files)).digest('hex');sameBundle=hash===lastHash?sameBundle+1:0;lastHash=hash;
-        emit({type:'answer',phase:'implement',round:cycle,mode:'subscription',...answer,text:`${bundle.summary}\n\n실제 생성 파일: ${bundle.files.map(f=>f.path).join(', ')}\n구현 ${cycle}차 · AI 호출 ${calls}/${budget.maxCalls}`});
+        emit({type:'answer',phase:'implement',round:cycle,mode:'subscription',...answer,closingNotes:notesFromText(answer.text),text:`${bundle.summary}\n\n실제 생성 파일: ${bundle.files.map(f=>f.path).join(', ')}\n구현 ${cycle}차 · AI 호출 ${calls}/${budget.maxCalls}`});
         if(cycle===1)emit({type:'deliverable',...await saveVersion(deliverableDir,id,'draft',bundle,{status:'goal_running'})});
         lastVerification=await verify(bundle,revision,{signal:combined});
         await writeFile(path.join(directory,`verification-${cycle}.json`),JSON.stringify(lastVerification,null,2),{mode:0o600});
@@ -73,7 +74,7 @@ export async function runGoalWorkflow(request,emit,{env=process.env,invokeLocal=
         const reviewer=request.participants.find(p=>p!==request.writer);
         const review=await call(reviewer,'review',{system:base,user:`목표:\n${goal}\n\n작성자가 만든 실제 파일:\n${bundleText(bundle)}\n\n서버가 실행한 검증 결과:\n${JSON.stringify(lastVerification)}\n\n작성자를 독립적으로 검토하세요. 코드와 테스트가 요청한 최소 결과를 충족하는지 확인하고, 남은 구현 문제를 구체적으로 지적하세요. 장비 질문이 생겨도 그 답 없이 가능한 구현이 남았으면 continue입니다. 완료 기준을 테스트가 실제로 검증하는지 확인하세요. 코드가 준비되고 실제 카메라/사람 등 현장 실험만 남았으면 field_pending입니다. 테스트가 없거나 실패했으면 complete/field_pending으로 판단하지 마세요. blocked는 사람이 없어서 정말 진행할 수 없고 다른 가능한 작업도 없을 때만 사용하세요. JSON으로 verdict(continue/complete/field_pending/blocked), summary, remaining(현재 최소 목표를 막는 필수 미완료 구현만), fieldChecks(현장 검증 목록), suggestions(선택적 개선 및 목표 밖 후속 기능)를 반환하세요. 권장 개선이나 이번 범위 밖 조향/4인 기능을 remaining에 넣어 불필요한 반복을 만들지 마세요. JSON의 설명과 목록은 모두 한국어로 작성하세요.`},reviewSchema);
         lastReview=parseReview(review.text);failures=0;feedback=JSON.stringify({review:lastReview,verification:lastVerification});
-        emit({type:'answer',phase:'review',round:cycle,mode:'subscription',...review,text:`${lastReview.summary}\n\n미완료 구현: ${lastReview.remaining.join('; ')||'없음'}\n현장 확인: ${lastReview.fieldChecks.join('; ')||'없음'}\n권장 개선: ${lastReview.suggestions.join('; ')||'없음'}`});
+        emit({type:'answer',phase:'review',round:cycle,mode:'subscription',...review,closingNotes:notesFromText(review.text),text:`${lastReview.summary}\n\n미완료 구현: ${lastReview.remaining.join('; ')||'없음'}\n현장 확인: ${lastReview.fieldChecks.join('; ')||'없음'}\n권장 개선: ${lastReview.suggestions.join('; ')||'없음'}`});
         await state();
         if(lastVerification.passed&&lastReview.remaining.length===0&&['complete','field_pending'].includes(lastReview.verdict)){status=lastReview.fieldChecks.length?'field_pending':lastReview.verdict;break;}
         blockedCount=lastReview.verdict==='blocked'?blockedCount+1:0;
@@ -94,6 +95,6 @@ export async function runGoalWorkflow(request,emit,{env=process.env,invokeLocal=
     const text=`목표 실행 종료 · ${labels[status]}\n실제 파일: ${bundle?bundle.files.map(f=>f.path).join(', '):'생성되지 않음'}\n자동 검사: ${lastVerification?.passed?'통과':'미완료 또는 실패'}\nAI 호출: ${calls}/${budget.maxCalls} · 경과 ${Math.ceil((now()-started)/60000)}분\n검토: ${lastReview?.summary||'완료되지 않음'}\n남은 구현: ${lastReview?.remaining.join('; ')||(['complete','field_pending'].includes(status)?'없음':feedback)}\n현장 검증: ${lastReview?.fieldChecks.join('; ')||'목록 없음'}\n결과 폴더: ${directory}${preview?`\n[작업 중인 맥에서 시제품 열기](${preview})`:''}\n실제 구독 잔여 한도는 미확인입니다. 모델별 보고 토큰 합계는 공급자 집계 방식이 달라 잔여 한도와 동일하지 않습니다.`;
     await state({status,finishedAt:new Date(now()).toISOString(),summary:text});
     const manifestPath=path.join(directory,'manifest.json'),manifest=JSON.parse(await readFile(manifestPath,'utf8'));manifest.status=status;manifest.summary=text;await writeFile(manifestPath,JSON.stringify(manifest,null,2),{mode:0o600});
-    emit({type:'goal',speaker:'실행기',phase:'execute',text,status,id,calls,maxCalls:budget.maxCalls,final:true});emit({type:'done'});
+    emit({type:'goal',speaker:'실행기',phase:'execute',text,status,userQuestions:['field_pending','blocked'].includes(status)?lastReview?.fieldChecks||[]:[],id,calls,maxCalls:budget.maxCalls,final:true});emit({type:'done'});
   }
 }

@@ -85,7 +85,7 @@ export function createServer({env=process.env,invoke,invokeLocal,invokeTeam,sync
       const emit=event=>{if(!res.destroyed)res.write(JSON.stringify({at:new Date().toISOString(),...event})+'\n');};
       heartbeat=setInterval(()=>emit({type:'heartbeat'}),15000);heartbeat.unref();
       try{await runMeeting(request,event=>{
-        event={at:new Date().toISOString(),...event};if(event.type!=='activity')events.push(event);if(['answer','error','goal'].includes(event.type)){messages.push({...event,mode:request.mode,workflow:request.workflow,error:event.type==='error'});const snapshot=JSON.parse(JSON.stringify(messages));persist=persist.then(()=>saveSession(room.root,snapshot));}
+        event={at:new Date().toISOString(),...event};if(event.type!=='activity')events.push(event);if(['answer','error','goal','summary'].includes(event.type)){messages.push({...event,mode:request.mode,workflow:request.workflow,error:event.type==='error'});const snapshot=JSON.parse(JSON.stringify(messages));persist=persist.then(()=>saveSession(room.root,snapshot));}
         if(event.type==='deliverable'){generated.add(path.relative(room.root,path.join(dirs.deliverableDir,event.id)).split(path.sep).join('/'));}if(event.type==='deliverable')event={...event,url:scopeUrl(event.url,room),files:event.files.map(f=>({...f,url:scopeUrl(f.url,room)}))};
         if(event.type==='done')completed=true;else emit(event);
       },{env,invoke,invokeLocal,invokeTeam,syncBranch,signal,context,deliverableDir:dirs.deliverableDir,projectRoot:room.root});}catch(error){runError=error;}

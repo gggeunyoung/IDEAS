@@ -1,8 +1,9 @@
+import {closingInstructions} from './meeting-summary.mjs';
 import {readFile,realpath} from 'node:fs/promises';
 import path from 'node:path';
 
 export const projectGuidePath='docs/PROJECT_GUIDE.md';
-export const collaborationPolicyInfo={version:1,continuityVersion:1,costPolicyVersion:1,understandingDefault:true,independentPlans:true,guidePath:projectGuidePath};
+export const collaborationPolicyInfo={version:1,continuityVersion:1,costPolicyVersion:1,summaryVersion:1,understandingDefault:true,independentPlans:true,guidePath:projectGuidePath};
 export const guideSections=['목표와 완료 조건','구조와 데이터 흐름','핵심 로직','설계 선택과 대안','실행과 검증','한계와 다음 단계','직접 확인할 질문'];
 
 export function costControlInstructions(){return `
@@ -15,7 +16,7 @@ export function costControlInstructions(){return `
 - 이 지시는 작업 선택 기준이며 청구 시스템의 강제 차단기가 아닙니다. 확인하지 않은 잔여량이나 추가 요금 0원을 보장하지 마세요.
 `;}
 
-export function baseProjectInstructions(){return costControlInstructions()+understandingInstructions();}
+export function baseProjectInstructions(){return costControlInstructions()+understandingInstructions()+closingInstructions();}
 
 export function understandingInstructions(){return `
 사용자 이해 원칙 (모든 프로젝트의 기본값)

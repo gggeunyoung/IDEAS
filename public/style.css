@@ -158,3 +158,5 @@ footer{padding:8px 14px 10px}textarea{font-size:16px;min-height:40px}.send-row s
   #conversation-footer{padding-left:10px;padding-right:10px}
   #room-view .bubble,#room-view .bubble.user{padding:20px 16px}
 }
+
+.bubble.meeting-summary{border-color:#b8cdbb;background:#f3f7f2}.meeting-summary .meta{color:#31553c}.meeting-summary .body h3{margin-top:22px}
