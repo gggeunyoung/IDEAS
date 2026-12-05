@@ -8,6 +8,41 @@ import {saveRoomGit} from '../room-git.mjs';
 import {createServer} from '../server.mjs';
 const fixture=async fn=>{const dir=await realpath(await mkdtemp(path.join(tmpdir(),'ideas-rooms-')));try{await fn(dir);}finally{await rm(dir,{recursive:true,force:true});}};
 async function repo(dir,name){const root=path.join(dir,name);await mkdir(root);await git(root,['init']);await git(root,['config','user.name','Test']);await git(root,['config','user.email','test@example.invalid']);await git(root,['remote','add','origin',`https://github.com/test-owner/${name}.git`]);await writeFile(path.join(root,'README.md'),name+'-ONLY');return root;}
+test('대화방은 GitHub 없이 이름만으로 만들고 같은 이름의 기록도 분리해 보존함',async()=>fixture(async home=>{
+  const file=path.join(home,'private','rooms.json'),options={file,home,defaultRoom:{id:'platform',root:home},createRepo:async()=>assert.fail('GitHub 생성 호출 금지'),cloneRepo:async()=>assert.fail('클론 호출 금지')};
+  const registry=createRoomRegistry(options),first=await registry.createChat({name:'아이디어 대화'}),second=await registry.createChat({name:'아이디어 대화'});
+  assert.equal(first.kind,'chat');assert.equal(first.repo,null);assert.notEqual(first.id,second.id);assert.notEqual(first.root,second.root);
+  assert.equal(first.root,path.join(home,'private','chat-rooms',first.id));
+  const reopened=createRoomRegistry(options);assert.equal((await reopened.resolve(first.id)).name,'아이디어 대화');
+  assert.equal((await reopened.all()).length,3);
+  await assert.rejects(registry.createChat({name:'  '}));await assert.rejects(registry.createChat({name:'x'.repeat(81)}));
+  // Registered chat roots cannot be replaced with links to a project directory.
+  await rm(first.root,{recursive:true});await symlink(home,first.root,'junction');await assert.rejects(reopened.resolve(first.id),/저장 위치/);
+}));
+test('대화방 API는 대화를 방별 저장하고 Git 저장과 파일 작업은 AI 호출 전에 거절함',async()=>fixture(async home=>{
+  let calls=0,saves=0;const server=createServer({env:{},projectRoot:home,roomHome:home,roomRegistryFile:path.join(home,'private','rooms.json'),saveGit:async()=>{saves++;assert.fail('대화방 Git 저장 금지');},github:async()=>assert.fail('대화방 GitHub 조회 금지'),status:async()=>[{id:'gpt',ready:true},{id:'claude',ready:true}],invokeLocal:async id=>{calls++;return {speaker:id==='gpt'?'GPT':'Claude',provider:id,text:'대화 답변 '+id};}});
+  await new Promise(r=>server.listen(0,'127.0.0.1',r));const base=`http://127.0.0.1:${server.address().port}`;
+  const post=(route,body)=>fetch(base+route,{method:'POST',headers:{Origin:base,'Content-Type':'application/json'},body:JSON.stringify(body)});
+  try{
+    const response=await post('/api/rooms',{kind:'chat',name:'대화 실험'});assert.equal(response.status,201);const {room}=await response.json();
+    const scope='?roomId='+room.id;
+    const cfg=await (await fetch(base+'/api/config'+scope)).json();assert.equal(cfg.room.kind,'chat');assert.equal(cfg.pcWork.available,false);
+    assert.deepEqual((await (await fetch(base+'/api/files'+scope)).json()).files,[]);
+    const request={roomId:room.id,mode:'subscription',workflow:'discuss',participants:['gpt','claude'],review:true,history:[{speaker:'사용자',text:'서로 다른 관점으로 생각해줘'}]};
+    const meeting=await post('/api/meeting',request);assert.equal(meeting.status,200);const events=(await meeting.text()).trim().split('\n').map(JSON.parse);
+    assert.equal(calls,4);assert.equal(events.filter(e=>e.type==='answer').length,4);assert.ok(!events.some(e=>e.type==='git'));assert.equal(saves,0);
+    assert.equal((await (await fetch(base+'/api/session'+scope)).json()).messages.length,5);
+    assert.deepEqual((await (await fetch(base+'/api/session')).json()).messages,[]);
+    const artifact=events.find(e=>e.type==='artifact');assert.match(await (await fetch(base+artifact.url)).text(),/대화 답변/);
+    assert.equal((await fetch(base+artifact.url.replace(room.id,'platform'))).status,404);
+    const second=(await (await post('/api/rooms',{kind:'chat',name:'다른 방'})).json()).room;
+    assert.deepEqual((await (await fetch(base+'/api/session?roomId='+second.id)).json()).messages,[]);
+    assert.equal((await post('/api/room-save',{roomId:room.id})).status,400);
+    for(const changes of [{workflow:'files',writer:'gpt'},{workflow:'team',writer:'gpt'},{workflow:'goal',writer:'gpt'},{files:['README.md']}])assert.equal((await post('/api/meeting',{...request,...changes})).status,400);
+    assert.equal(calls,4);assert.equal(saves,0);
+    assert.equal((await post('/api/rooms',{kind:'invalid',name:'거절'})).status,400);
+  }finally{await new Promise(r=>server.close(r));}
+}));
 test('등록은 사용자 홈의 저장소 루트와 일치하는 origin만 허용함',async()=>fixture(async home=>{
   const root=await repo(home,'one');const registry=createRoomRegistry({file:path.join(home,'registry.json'),home,defaultRoom:{id:'platform',root}});
   const other=await repo(home,'two');const room=await registry.register({name:'두 번째',root:other,repo:'https://github.com/test-owner/two'});

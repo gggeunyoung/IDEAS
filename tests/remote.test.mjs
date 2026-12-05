@@ -40,6 +40,17 @@ test('remote login is throttled before brute-force requests reach the local serv
   for(let i=0;i<10;i++)assert.equal((await f.request('/api/auth/login',{body:{password:'bad'}})).status,401);
   assert.equal((await f.request('/api/auth/login',{body:{password:'bad'}})).status,429);
 });
+test('remote room creation preserves chat kind without requiring repository fields',async t=>{
+  const f=await workerFixture(t,async(req,res)=>{
+    assert.equal(req.url,'/api/rooms');const chunks=[];for await(const c of req)chunks.push(c);
+    assert.deepEqual(JSON.parse(Buffer.concat(chunks)),{kind:'chat',name:'원격 대화방'});
+    res.writeHead(201,{'Content-Type':'application/json'});res.end(JSON.stringify({room:{id:'a'.repeat(16),name:'원격 대화방',kind:'chat',repo:null}}));
+  });
+  const cookie=await f.login(),id=randomUUID();
+  assert.equal((await f.request('/api/jobs',{cookie,body:{id,type:'connect-room',request:{kind:'chat',name:'원격 대화방'}}})).status,202);
+  const job=await eventually(async()=>{const j=await(await f.request('/api/jobs/'+id,{cookie})).json();return j.status==='done'?j:null;});
+  assert.equal(job.result.room.kind,'chat');assert.equal(job.result.room.repo,null);
+});
 test('remote jobs continue after submit disconnect, reject duplicates and resume after worker restart',async t=>{
   let calls=0;const f=await workerFixture(t,(req,res)=>{calls++;assert.match(req.headers.origin,/^http:\/\/127\.0\.0\.1:/);res.writeHead(200,{'Content-Type':'application/x-ndjson'});setTimeout(()=>res.end('{"type":"answer","speaker":"GPT","text":"result"}\n{"type":"done"}\n'),80);});
   let cookie=await f.login();const id=randomUUID(),body={id,type:'meeting',request:{roomId:'test-room',history:[{speaker:'사용자',text:'test'}],mode:'demo',workflow:'discuss'}};

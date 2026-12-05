@@ -38,11 +38,13 @@ npm run login:claude
 
 공식 안내: [Codex 인증](https://learn.chatgpt.com/docs/auth), [Codex 비대화형 실행](https://learn.chatgpt.com/docs/non-interactive-mode), [Claude Pro/Max 인증](https://code.claude.com/docs/en/authentication), [Claude CLI](https://code.claude.com/docs/en/cli-reference), [Gemini CLI 인증](https://geminicli.com/docs/get-started/authentication/).
 
-## 프로젝트별 회의실과 다른 AI의 인수인계
+## 대화방·프로젝트 방과 다른 AI의 인수인계
 
 IDEAS 폴더는 회의실 프로그램 개발용입니다. 실제 프로젝트는 사용자 홈 아래의 별도 Git 저장소/폴더에 연결합니다. 로컬 또는 원격 첫 화면의 대시보드에서 방을 선택하면 자료·현재 대화·결과 저장·Git 작업이 해당 프로젝트로 분리됩니다.
 
-**새 회의실 연결**의 기본값은 **새 프로젝트**다. 회의실 이름과 영문 저장소 이름(이름에서 자동 생성, 수정 가능)만 넣으면 작업 컴퓨터의 GitHub CLI(`gh`)로 로그인한 계정에 README가 있는 **비공개** 저장소를 만들고, 홈 아래로 클론해 방으로 등록한다. 같은 이름의 로컬 폴더가 있으면 GitHub에 만들기 전에 멈춘다. `gh`가 없거나 로그인되지 않았으면 그 컴퓨터에서 git이 이미 쓰는 GitHub 로그인(자격 증명 도우미)으로 계정을 확인하고 GitHub API로 비공개 저장소를 만든다. 토큰은 저장·출력하지 않는다. 두 로그인이 모두 없거나 저장소 생성 권한이 없으면 폼이 이유를 표시하고 만들지 않는다. 기존 저장소 연결에 계정 주소(`https://github.com/계정/`)만 넣으면 새 프로젝트 만들기로 바꿔 진행한다. 서비스나 앱 환경의 PATH에 없어도 Windows `C:Program FilesGitHub CLI`, 맥 Homebrew 경로에서 찾고 `IDEAS_GH_BIN`으로 지정할 수 있다. **기존 GitHub 저장소 연결**을 고르면 README가 있는 저장소의 HTTPS 주소를 넣어 클론·연결하며, 동일한 origin의 기존 폴더는 연결하고 다른 폴더를 덮어쓰지 않는다. 이미 클론한 프로젝트는 다음 명령으로 연결할 수 있다.
+**새 회의실 만들기**에서 먼저 두 종류 중 하나를 선택한다. 기본값인 **대화방**은 이름만 입력하면 만들어지며 GitHub 로그인·저장소 생성·클론이 필요 없다. 대화와 회의록은 맥의 무시된 `.runtime/chat-rooms/<방 ID>/` 안에 방별로 저장하고 기존 로그인·원격 중계를 통해 다른 기기에서도 이어볼 수 있다. 맥이 켜져 있고 서버가 연결되어 있어야 한다. 대화방은 토론·초안 대화를 지원하며 프로젝트 파일 작업·터미널 실행·Git 저장은 지원하지 않는다. 토론은 기존의 독립 제안 후 상호 검토 방식이다. 대화방 기록은 GitHub에 백업되지 않는다.
+
+**프로젝트 방**을 고르면 **새 프로젝트 만들기**와 **기존 저장소 연결**을 선택할 수 있다. 회의실 이름과 영문 저장소 이름(이름에서 자동 생성, 수정 가능)만 넣으면 작업 컴퓨터의 GitHub CLI(`gh`)로 로그인한 계정에 README가 있는 **비공개** 저장소를 만들고, 홈 아래로 클론해 방으로 등록한다. 같은 이름의 로컬 폴더가 있으면 GitHub에 만들기 전에 멈춘다. `gh`가 없거나 로그인되지 않았으면 그 컴퓨터에서 git이 이미 쓰는 GitHub 로그인(자격 증명 도우미)으로 계정을 확인하고 GitHub API로 비공개 저장소를 만든다. 토큰은 저장·출력하지 않는다. 두 로그인이 모두 없거나 저장소 생성 권한이 없으면 폼이 이유를 표시하고 만들지 않는다. 기존 저장소 연결에 계정 주소(`https://github.com/계정/`)만 넣으면 새 프로젝트 만들기로 바꿔 진행한다. 서비스나 앱 환경의 PATH에 없어도 Windows `C:Program FilesGitHub CLI`, 맥 Homebrew 경로에서 찾고 `IDEAS_GH_BIN`으로 지정할 수 있다. **기존 GitHub 저장소 연결**을 고르면 README가 있는 저장소의 HTTPS 주소를 넣어 클론·연결하며, 동일한 origin의 기존 폴더는 연결하고 다른 폴더를 덮어쓰지 않는다. 이미 클론한 프로젝트는 다음 명령으로 연결할 수 있다.
 
 ```sh
 node scripts/rooms.mjs add "회의실 이름" /absolute/project/path

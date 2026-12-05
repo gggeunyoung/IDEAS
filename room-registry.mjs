@@ -1,4 +1,4 @@
-import {readFile,writeFile,mkdir,lstat,realpath,rename,access} from 'node:fs/promises';
+import {readFile,writeFile,mkdir,lstat,realpath,rename,access,rmdir} from 'node:fs/promises';
 import {execFile,spawn} from 'node:child_process';
 import {promisify} from 'node:util';
 import {homedir} from 'node:os';
@@ -73,8 +73,15 @@ export async function gitState(root){try{return {branch:await git(root,['branch'
 export async function atomicJson(file,data){try{if((await lstat(path.dirname(file))).isSymbolicLink())throw new Error('데이터 폴더가 심볼릭 링크입니다.');}catch(e){if(e.code!=='ENOENT')throw e;}await mkdir(path.dirname(file),{recursive:true,mode:0o700});const temp=file+'.'+randomUUID()+'.tmp';await writeFile(temp,JSON.stringify(data,null,2),{mode:0o600});await rename(temp,file);}
 export function createRoomRegistry({file,defaultRoom,home=homedir(),createRepo=createGithubRepo,cloneRepo=cloneGithubRepo}){
   let locked=false;
+  const chatDirectory=path.resolve(path.dirname(file),'chat-rooms');
   const all=async()=>{let rooms=[];try{rooms=JSON.parse(await readFile(file,'utf8'));}catch(e){if(e.code!=='ENOENT')throw new Error('회의실 목록을 읽지 못했습니다.');}return [defaultRoom,...rooms.filter(r=>r.id!==defaultRoom.id)];};
-  const resolve=async id=>{const room=(await all()).find(r=>r.id===(id||defaultRoom.id));if(!room)throw new Error('등록되지 않은 회의실입니다.');return {...room,root:await realpath(room.root)};};
+  const resolve=async id=>{const room=(await all()).find(r=>r.id===(id||defaultRoom.id));if(!room)throw new Error('등록되지 않은 회의실입니다.');
+    if(room.kind==='chat'){
+      if(!/^[0-9a-f]{16}$/.test(room.id)||path.resolve(room.root)!==path.join(chatDirectory,room.id)||(await lstat(chatDirectory)).isSymbolicLink()||(await lstat(room.root)).isSymbolicLink())throw new Error('대화방 저장 위치를 확인하세요.');
+      const base=await realpath(chatDirectory),root=await realpath(room.root);if(root!==path.join(base,room.id))throw new Error('대화방 저장 위치를 확인하세요.');
+      return {...room,root};
+    }
+    return {...room,root:await realpath(room.root)};};
   const register=async({name,root,repo})=>{
     if(typeof name!=='string'||!name.trim()||name.length>80)throw new Error('회의실 이름은 1~80자입니다.');
     const canonical=repositoryUrl(repo).url;const resolved=await realpath(root),base=await realpath(home);
@@ -88,6 +95,17 @@ export function createRoomRegistry({file,defaultRoom,home=homedir(),createRepo=c
   };
   const roomName=name=>{if(typeof name!=='string'||!name.trim()||name.length>80)throw new Error('회의실 이름은 1~80자입니다.');};
   const registry={all,resolve,register,
+    async createChat({name}){
+      roomName(name);if(locked)throw new Error('다른 회의실을 연결 중입니다.');locked=true;let root,created=false;
+      try{
+        await mkdir(chatDirectory,{recursive:true,mode:0o700});
+        if((await lstat(chatDirectory)).isSymbolicLink())throw new Error('대화방 저장 위치를 확인하세요.');
+        const id=randomUUID().replaceAll('-','').slice(0,16);root=path.join(chatDirectory,id);await mkdir(root,{mode:0o700});created=true;
+        const room={id,name:name.trim(),root,repo:null,kind:'chat',createdAt:new Date().toISOString()};
+        const rooms=await all();await atomicJson(file,[...rooms.filter(r=>r.id!==defaultRoom.id),room]);return room;
+      }catch(error){if(created)await rmdir(root).catch(()=>{});throw error;}
+      finally{locked=false;}
+    },
     async clone({name,repo}){
       if(typeof name!=='string'||!name.trim()||name.length>80)throw new Error('회의실 이름은 1~80자입니다.');
       if(locked)throw new Error('다른 회의실을 연결 중입니다.');locked=true;
