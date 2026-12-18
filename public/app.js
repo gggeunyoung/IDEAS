@@ -408,3 +408,39 @@ const workspaceResize=new ResizeObserver(entries=>{for(const entry of entries)do
 try{await initializeRooms();}catch(error){if(!localServer){showLogin();$('login-status').textContent=error.message;}else{$('dashboard-status').textContent=error.message;$('worker-state').textContent='연결 확인 필요';}}
 
 $('team-execution').addEventListener('change',updateWriter);
+
+let claudeAuthTimer=null,claudeAuthState=null,claudeAuthBusy=false;
+const authPending=()=>['starting','waiting','verifying'].includes(claudeAuthState?.attempt?.status);
+function renderClaudeAuth(data){
+  claudeAuthState=data;const attempt=data.attempt;
+  $('claude-auth-status').textContent=data.ready?'Claude 구독 로그인 확인 · 연결됐습니다.':attempt?.message||data.message||'Claude 로그인이 필요합니다.';
+  const date=data.loginExpiresAt&&new Date(data.loginExpiresAt);
+  $('claude-auth-expiry').textContent=date&&!Number.isNaN(date.getTime())?'CLI가 보고한 로그인 만료 예상: '+date.toLocaleString('ko-KR'):'로그인 만료일 미확인 · 현재 CLI가 만료 예정일을 제공하지 않습니다. 계속 사용해도 로그인이 영구 유지되지는 않습니다.';
+  $('claude-auth-start').hidden=data.ready||authPending();$('claude-auth-cancel').hidden=!authPending();
+  $('claude-auth-code-form').hidden=attempt?.status!=='waiting';
+  const link=$('claude-auth-link');link.hidden=true;link.removeAttribute('href');
+  if(attempt?.loginUrl){try{const url=new URL(attempt.loginUrl);if(url.protocol==='https:'&&['claude.com','claude.ai'].includes(url.hostname)&&!url.username&&!url.password){link.href=url.href;link.hidden=false;}}catch{}}
+  if(!authPending())$('claude-auth-code').value='';
+}
+function scheduleClaudeAuth(){clearTimeout(claudeAuthTimer);if($('claude-login-dialog').open&&authPending())claudeAuthTimer=setTimeout(()=>{if(!document.hidden)void checkClaudeAuth();else scheduleClaudeAuth();},4000);}
+async function checkClaudeAuth(){
+  if(claudeAuthBusy)return;claudeAuthBusy=true;$('claude-auth-check').disabled=true;
+  try{const response=await api('/api/claude-login');const data=await response.json();if(!response.ok)throw new Error(data.error||'맥 로그인 상태를 확인하지 못했습니다.');const wasPending=authPending();renderClaudeAuth(data);if(data.ready&&wasPending)await refresh(true);}
+  catch(error){clearTimeout(claudeAuthTimer);$('claude-auth-status').textContent=error.message;claudeAuthState=null;}
+  finally{claudeAuthBusy=false;$('claude-auth-check').disabled=false;scheduleClaudeAuth();}
+}
+async function claudeAuthAction(action,body={}){
+  if(claudeAuthBusy)return;claudeAuthBusy=true;clearTimeout(claudeAuthTimer);
+  for(const id of ['claude-auth-start','claude-auth-submit','claude-auth-cancel','claude-auth-check'])$(id).disabled=true;
+  try{const response=await api('/api/claude-login/'+action,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});const data=await response.json();if(!response.ok)throw new Error(data.error||'Claude 연결 요청을 완료하지 못했습니다.');
+    if(action==='start')renderClaudeAuth(data);else renderClaudeAuth({...claudeAuthState,...data});if(data.ready)await refresh(true);
+  }catch(error){$('claude-auth-status').textContent=error.message;}
+  finally{claudeAuthBusy=false;for(const id of ['claude-auth-start','claude-auth-submit','claude-auth-cancel','claude-auth-check'])$(id).disabled=false;scheduleClaudeAuth();}
+}
+$('claude-reconnect').onclick=()=>{$('claude-login-dialog').showModal();void checkClaudeAuth();};
+$('claude-login-close').onclick=()=>{$('claude-login-dialog').close();};
+$('claude-login-dialog').addEventListener('close',()=>{clearTimeout(claudeAuthTimer);$('claude-auth-code').value='';});
+$('claude-auth-start').onclick=()=>void claudeAuthAction('start');
+$('claude-auth-check').onclick=()=>void checkClaudeAuth();
+$('claude-auth-cancel').onclick=()=>void claudeAuthAction('cancel',{id:claudeAuthState?.attempt?.id});
+$('claude-auth-code-form').onsubmit=event=>{event.preventDefault();const code=$('claude-auth-code').value.trim();$('claude-auth-code').value='';void claudeAuthAction('code',{id:claudeAuthState?.attempt?.id,code});};

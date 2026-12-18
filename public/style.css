@@ -160,3 +160,5 @@ footer{padding:8px 14px 10px}textarea{font-size:16px;min-height:40px}.send-row s
 }
 
 .bubble.meeting-summary{border-color:#b8cdbb;background:#f3f7f2}.meeting-summary .meta{color:#31553c}.meeting-summary .body h3{margin-top:22px}
+
+#claude-login-dialog{max-width:560px;width:calc(100% - 36px);padding:24px;border:1px solid #ccd7c9;border-radius:14px;color:inherit}#claude-login-dialog::backdrop{background:#1d2d244d}#claude-auth-code-form{margin-top:16px}#claude-auth-code-form input{display:block;width:100%;margin:8px 0}#claude-auth-status{font-weight:600}#claude-auth-link{display:block;margin:16px 0}#claude-auth-link[hidden]{display:none}

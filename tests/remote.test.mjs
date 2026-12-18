@@ -40,6 +40,12 @@ test('remote login is throttled before brute-force requests reach the local serv
   for(let i=0;i<10;i++)assert.equal((await f.request('/api/auth/login',{body:{password:'bad'}})).status,401);
   assert.equal((await f.request('/api/auth/login',{body:{password:'bad'}})).status,429);
 });
+test('CLI 로그인 코드는 인증된 별도 경로로만 중계하고 작업 로그에 저장하지 않음',async t=>{
+  let calls=0;const f=await workerFixture(t,async(req,res)=>{calls++;assert.equal(req.url,'/api/claude-login/code');const chunks=[];for await(const c of req)chunks.push(c);assert.deepEqual(JSON.parse(Buffer.concat(chunks)),{id:'attempt',code:'one-time-code'});res.writeHead(200,{'Content-Type':'application/json'});res.end('{"attempt":{"status":"verifying"}}');});
+  assert.equal((await f.request('/api/claude-login/code',{body:{id:'attempt',code:'one-time-code'}})).status,401);assert.equal(calls,0);
+  const cookie=await f.login();assert.equal((await f.request('/api/claude-login/code',{cookie,body:{id:'attempt',code:'one-time-code'}})).status,200);assert.equal(calls,1);
+  assert.deepEqual((await readdir(path.join(f.directory,'jobs'))).filter(n=>n.endsWith('.json')),[]);
+});
 test('remote room creation preserves chat kind without requiring repository fields',async t=>{
   const f=await workerFixture(t,async(req,res)=>{
     assert.equal(req.url,'/api/rooms');const chunks=[];for await(const c of req)chunks.push(c);

@@ -58,7 +58,7 @@ async function runMeetingSteps(request,emit,{env=process.env,invoke=callProvider
         emit({type:'answer',round,mode,...answer});
         return answer;
       } catch(error) {
-        if(!signal?.aborted) emit({type:'error',provider:id,speaker:p.name,round,text:error.name==='TimeoutError'?'응답 시간이 초과됐습니다. 비용이 발생했을 수 있습니다.':error.message});
+        if(!signal?.aborted) emit({type:'error',provider:id,speaker:p.name,round,code:error.code,text:error.name==='TimeoutError'?'응답 시간이 초과됐습니다. 비용이 발생했을 수 있습니다.':error.message});
         return null;
       }
     }));

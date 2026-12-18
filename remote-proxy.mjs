@@ -28,7 +28,7 @@ export function createRemoteProxy({env=process.env,fetchImpl=fetch,connectionSto
     const send=(status,data)=>{res.writeHead(status,{'Content-Type':'application/json; charset=utf-8','Cache-Control':'no-store'});res.end(JSON.stringify(data));};
     const incoming=new URL(req.url,'https://ideas-nine-opal.vercel.app');let route=incoming.searchParams.get('route');
     if(route===null&&incoming.pathname.startsWith('/api/')&&incoming.pathname!=='/api/remote')route=incoming.pathname.slice(5);
-    if(!route||!/^((worker\/(register|health))|(auth\/(login|logout|status|config|google))|jobs(\/[0-9a-f-]{36}(\/cancel)?)?|rooms|github|config|files|session|deliverables(\/[0-9a-f-]{36}\/(draft|final)\/(file|bundle))?|artifacts\/[0-9a-f-]{36})$/.test(route))return send(404,{error:'경로를 찾을 수 없습니다.'});
+    if(!route||!/^((worker\/(register|health))|(auth\/(login|logout|status|config|google))|jobs(\/[0-9a-f-]{36}(\/cancel)?)?|claude-login(\/(start|code|cancel))?|rooms|github|config|files|session|deliverables(\/[0-9a-f-]{36}\/(draft|final)\/(file|bundle))?|artifacts\/[0-9a-f-]{36})$/.test(route))return send(404,{error:'경로를 찾을 수 없습니다.'});
     if(route==='auth/config'&&req.method!=='GET'||route==='auth/google'&&req.method!=='POST')return send(405,{error:'허용되지 않은 요청입니다.'});
     if(!['GET','POST'].includes(req.method))return send(405,{error:'허용되지 않은 요청입니다.'});
     const origin=env.IDEAS_PUBLIC_ORIGIN||'https://ideas-nine-opal.vercel.app';

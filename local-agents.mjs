@@ -152,6 +152,7 @@ export async function localStatus({env=process.env,runner=runProcess}={}) {
         const auth=await runner(command,['auth','status'],{env:clean,cwd:tmpdir(),timeout:12000,limit:50000});
         let data;try{data=JSON.parse(auth.stdout);}catch{data={};}
         base.ready=data.loggedIn===true&&data.authMethod==='claude.ai'&&data.apiProvider==='firstParty';
+        const expiry=typeof data.loginExpiresAt==='string'?Date.parse(data.loginExpiresAt):NaN;base.loginExpiresAt=Number.isFinite(expiry)?new Date(expiry).toISOString():null;
         base.status=base.ready?'Claude 구독 로그인 확인':'Claude 계정 로그인 필요';
       }else{
         const home=env.GEMINI_CLI_HOME||env.HOME||homedir();
@@ -166,6 +167,11 @@ export async function localStatus({env=process.env,runner=runProcess}={}) {
   }));
 }
 
+function cliFailure(id,result){
+  const raw=String(result.stderr||'')+'\n'+String(result.stdout||'');
+  if(id==='claude'&&/login (?:expired|reached its time limit)|not logged in|invalid_grant|authentication_error|OAuth token.*expired|please (?:run|use) \/login/i.test(raw))return Object.assign(new Error('Claude 구독 로그인을 다시 연결해야 합니다. 회의 설정의 ‘Claude 연결 관리’에서 로그인하세요. API로 대체하지 않았습니다.'),{code:'AI_AUTH_REQUIRED'});
+  return new Error(`${catalog.find(p=>p.id===id)?.name||id} CLI 호출 실패. 계정 로그인·구독 한도·CLI 설정을 확인하세요. API로 대체하지 않았습니다.`);
+}
 export async function callLocalAgent(id,prompt,{env=process.env,signal,runner=runProcess,webSearch=false,outputSchema,maxChars=6000,timeoutMs,onActivity}={}) {
   if(timeoutMs!=null&&(!Number.isInteger(timeoutMs)||timeoutMs<1||timeoutMs>600000))throw new Error('CLI 호출 제한 시간이 올바르지 않습니다.');
   const p=catalog.find(p=>p.id===id);if(!p)throw new Error('알 수 없는 참가자입니다.');
@@ -183,7 +189,7 @@ export async function callLocalAgent(id,prompt,{env=process.env,signal,runner=ru
       else{args.push('--json-schema',JSON.stringify(outputSchema));args[args.indexOf('--max-turns')+1]='6';}
     }
     const result=await runner(command,args,{cwd:directory,env:clean,input:`${prompt.system}\n\n최종 답변은 최대 ${maxChars}자. ${toolInstruction}\n\n${prompt.user}`,signal,timeout:timeoutMs??(outputSchema?180000:webSearch?120000:90000),onStdout:createActivityReporter(id,onActivity)});
-    if(result.code!==0)throw new Error(`${p.name} CLI 호출 실패. 계정 로그인·구독 한도·CLI 설정을 확인하세요. API로 대체하지 않았습니다.`);
+    if(result.code!==0)throw cliFailure(id,result);
     const parsed=parseLocalAnswer(id,result.stdout);
     if(outputSchema&&id==='gpt'){const items=result.stdout.trim().split('\n').flatMap(line=>{try{return [JSON.parse(line)];}catch{return [];}});parsed.text=items.filter(e=>e.type==='item.completed'&&e.item?.type==='agent_message').at(-1)?.item.text||parsed.text;}
     return {provider:id,speaker:p.name,...parsed,webSearchEnabled:webSearch,model:parsed.model||(model?`${model} (요청 모델 · 실제 모델 미보고)`:`${p.name} CLI 기본 모델`),requestedModel:model,reasoningEffort,modelVerified:!!parsed.model,billing:'subscription',costUSD:null};
@@ -259,7 +265,7 @@ export async function callTeamAgent(id,prompt,{cwd,session,env=process.env,signa
       args=['--effort',reasoningEffort,'--print','--output-format','stream-json','--verbose','--include-partial-messages',!readOnly&&session?'--resume':'--session-id',claudeSession,'--permission-mode',readOnly?'default':'acceptEdits','--tools',`${readOnly?'Read,Glob,Grep':'Read,Edit,Write,Glob,Grep,Bash'}${webSearch?',WebSearch,WebFetch':''}`,'--allowedTools',tools.join(','),'--disallowedTools','mcp__*','--strict-mcp-config','--mcp-config','{"mcpServers":{}}','--safe-mode',...(!readOnly&&pcDirectory?['--restricted','--add-dir',pcDirectory]:[]),'--disable-slash-commands','--setting-sources','','--settings',JSON.stringify(!readOnly&&pcDirectory?claudePcSettings(pcDirectory):{disableAllHooks:true,forceLoginMethod:'claudeai'}),'--max-turns',readOnly?'12':'80','--json-schema',JSON.stringify(outputSchema),...(model?['--model',model]:[])];
     }
     const result=await runner(command,args,{cwd,env:clean,input:`${prompt.system}\n\n${prompt.user}`,signal,timeout:timeoutMs,limit:20_000_000,onStdout:createActivityReporter(id,onActivity)});
-    if(result.code!==0&&id==='claude')throw new Error(`${p.name} CLI 호출 실패. 계정 로그인·구독 한도·CLI 설정을 확인하세요. API로 대체하지 않았습니다.`);
+    if(result.code!==0&&id==='claude')throw cliFailure(id,result);
     const parsed=parseTeamTurn(id,result.stdout);
     const receipt=id==='gpt'&&runner===runProcess?await codexReceipt(parsed.session,clean):{};
     const observedModel=parsed.model||receipt.model;
