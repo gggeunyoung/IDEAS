@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {newProgress,progressEvent,progressJob,progressView,replayHistory,jobFailureMessage} from '../public/progress.js';
+import {newProgress,progressEvent,progressJob,progressView,replayHistory,jobFailureMessage,submitJobOnce} from '../public/progress.js';
 import {createActivityReporter} from '../agent-activity.mjs';
 import {runProcess,subscriptionEnv,callTeamAgent,parseTeamTurn} from '../local-agents.mjs';
 import {mkdtemp,rm} from 'node:fs/promises';
@@ -100,4 +100,17 @@ test('회의 HTTP 스트림은 최종 답변 전에 활동과 실제 시각을 �
     assert.ok(text.includes('"type":"done"'));
     assert.equal((await fetch(url+'/progress.js')).status,200);
   }finally{release();await new Promise(resolve=>server.close(resolve));await rm(dir,{recursive:true,force:true});}
+});
+
+test('전송 응답 유실 시 같은 ID로 접수만 확인하며 중복 POST하지 않음',async()=>{
+  const calls=[];const json=async(route,options)=>{calls.push([route,options?.method]);if(options)throw new Error('lost response');return {id:'same-id',status:'running'};};
+  assert.equal((await submitJobOnce(json,'same-id','meeting',{})).status,'running');assert.deepEqual(calls,[['/api/jobs','POST'],['/api/jobs/same-id?after=0',undefined]]);
+});
+test('미접수와 접수 여부 미확인은 구분하고 권한 거절에는 재전송하지 않음',async()=>{
+  for(const checkStatus of [404,503]){const json=async(route,options)=>{throw Object.assign(new Error('unavailable'),{status:options?503:checkStatus});};await assert.rejects(submitJobOnce(json,'id','meeting',{}),e=>e.submissionState===(checkStatus===404?'not_submitted':'unknown'));}
+  let calls=0;await assert.rejects(submitJobOnce(async()=>{calls++;throw Object.assign(new Error('unauthorized'),{status:401});},'id','meeting',{}),e=>e.submissionState==='rejected');assert.equal(calls,1);
+});
+test('조회 중단은 경과 시계를 멈추고 실제 재조회 성공 시 다시 진행함',()=>{
+  const p=newProgress(start);p.connection='offline';p.pausedAt=base+3000;assert.equal(progressView(p,base+180000).elapsed,'전체 경과 3초');assert.match(progressView(p).title,/조회 중지/);
+  progressJob(p,{status:'running'},base+180000);assert.equal(p.pausedAt,null);assert.equal(progressView(p,base+180001).state,'running');p.terminal='not_submitted';assert.match(progressView(p).title,/접수되지 않음/);
 });

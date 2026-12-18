@@ -1,5 +1,5 @@
 import {pollDelay,hasJobUpdate,waitForPoll} from './polling.js';
-import {newProgress,progressEvent,progressJob,progressView,replayHistory,jobFailureMessage} from './progress.js';
+import {newProgress,progressEvent,progressJob,progressView,replayHistory,jobFailureMessage,submitJobOnce} from './progress.js';
 const $=id=>document.getElementById(id);
 // Shown by default in index.html; only a page actually served by the room server reaches this line.
 $('boot-warning')?.remove();
@@ -109,10 +109,10 @@ function renderProgress(){
     if(data.status==='pushed'&&data.url){try{const url=new URL(data.url);if(url.protocol==='https:'&&url.hostname==='github.com'&&!url.username&&!url.password){const a=document.createElement('a');a.href=url.href;a.target='_blank';a.rel='noopener noreferrer';a.textContent='GitHub에서 보기';row.append(' ',a);}}catch{}}
     $('git-sync').append(row);
   }}
-  $('progress-hint').textContent=view.state==='running'?'맥에서 작업이 실행 중입니다. 세부 상태는 CLI가 실제로 보고한 활동만 표시합니다.':view.state==='unknown'?'작업은 맥에서 계속될 수 있습니다. 연결 상태와 AI 실행 상태는 별개입니다.':executionProgress.terminal==='done'?'이번 실행이 끝났습니다. 종료 사유와 결과물을 확인하세요.':'종료 사유를 확인한 뒤 다시 시작하거나 이전 작업을 조회하세요.';
+  $('progress-hint').textContent=view.state==='running'?'맥에서 작업이 실행 중입니다. 세부 상태는 CLI가 실제로 보고한 활동만 표시합니다.':view.state==='unknown'?(executionProgress.pausedAt?'자동 조회를 멈췄습니다. 이전 작업 다시 조회로 맥의 접수·실행 여부를 확인하세요.':'작업은 맥에서 계속될 수 있습니다. 연결 상태와 AI 실행 상태는 별개입니다.'):executionProgress.terminal==='done'?'이번 실행이 끝났습니다. 종료 사유와 결과물을 확인하세요.':'종료 사유를 확인한 뒤 다시 시작하거나 이전 작업을 조회하세요.';
 }
 function startProgress(startedAt=null){executionProgress=newProgress(startedAt);executionProgress.staleAfterMs=45000;executionProgress.git=JSON.parse(JSON.stringify(config?.gitSync||{}));if(localServer)executionProgress.staleAfterMs=30000;renderProgress();}
-function progressFailure(terminal='unknown'){if(!executionProgress)return;if(terminal==='unknown')executionProgress.connection='offline';else{executionProgress.terminal=terminal;executionProgress.finishedAt=Date.now();for(const a of Object.values(executionProgress.agents))a.active=false;}renderProgress();}
+function progressFailure(terminal='unknown'){if(!executionProgress)return;if(terminal==='unknown'){executionProgress.connection='offline';if(!running)executionProgress.pausedAt=Date.now();}else{executionProgress.terminal=terminal;executionProgress.finishedAt=Date.now();for(const a of Object.values(executionProgress.agents))a.active=false;}renderProgress();}
 setInterval(()=>{if(executionProgress&&!executionProgress.terminal)renderProgress();},1000);
 function selected(){return [...document.querySelectorAll('[name=participant]:checked')].map(e=>e.value);}
 function updateWriter(){
@@ -203,7 +203,7 @@ async function pollJob(id,onUpdate){
 }
 async function submitRemoteJob(type,request,onUpdate){
   const id=crypto.randomUUID();remoteJob=id;localStorage.setItem('ideas-pending-job',id);$('resume-job').hidden=false;
-  try{await remoteJson('/api/jobs',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({id,type,request})});}catch(error){if(error.status>=400&&error.status<500){remoteJob=null;localStorage.removeItem('ideas-pending-job');$('resume-job').hidden=true;}throw error;}
+  try{await submitJobOnce(remoteJson,id,type,request);}catch(error){if(['rejected','not_submitted'].includes(error.submissionState)){remoteJob=null;localStorage.removeItem('ideas-pending-job');$('resume-job').hidden=true;}throw error;}
   return pollJob(id,onUpdate);
 }
 $('composer').addEventListener('submit',async event=>{
@@ -227,7 +227,7 @@ $('composer').addEventListener('submit',async event=>{
   try{
     const request={roomId:currentRoom,history,participants:ids,mode,review:$('review').checked,workflow,writer:$('writer').value,files,webSearch:mode==='subscription'&&$('web-search').checked,...(workflow==='goal'?{budget:{minutes:Number($('goal-minutes').value),maxCalls:Number($('goal-calls').value)}}:{}),...(workflow==='team'?{execution:$('team-execution').value,teamFocus:$('team-focus').value,budget:{minutes:Number($('team-minutes').value),maxTurns:Number($('team-turns').value)},newTeam:$('team-new').checked}:{})};
     if(!localServer){
-      messages.push({speaker:'사용자',text,mode,workflow});save();render();$('message').value='';setComposerOpen(false);$('status').textContent=workflow==='team'?`맥에서 팀 작업 시작 · 최대 ${request.budget.minutes}분 / ${request.budget.maxTurns}차례. 웹을 닫아도 맥에서 진행하며 나중에 다시 조회할 수 있습니다.`:workflow==='goal'?`맥에서 목표 실행 시작 · 최대 ${request.budget.minutes}분 / ${request.budget.maxCalls}회. 웹을 닫아도 맥에서 진행하며 나중에 다시 조회할 수 있습니다.`:'맥에서 회의를 시작합니다. 토론은 보통 1~5분, 파일 협업은 최대 10분 걸릴 수 있습니다.';
+      messages.push({speaker:'사용자',text,mode,workflow});save();render();$('message').value='';setComposerOpen(false);$('status').textContent=workflow==='team'?`맥에서 팀 작업 시작 · 최대 ${request.budget.minutes}분 / ${request.budget.maxTurns}차례. 웹을 닫아도 맥에서 진행하며 나중에 다시 조회할 수 있습니다.`:workflow==='goal'?`맥에서 목표 실행 시작 · 최대 ${request.budget.minutes}분 / ${request.budget.maxCalls}회. 웹을 닫아도 맥에서 진행하며 나중에 다시 조회할 수 있습니다.`:'질문 전송 중 · 맥 접수 확인을 기다리고 있습니다.';
       await submitRemoteJob('meeting',request,job=>{for(const e of job.events){if(e.type==='error')failures++;if(e.type==='notice')lastNotice=e.text;onEvent(e,mode,workflow,true);}save();render();});
       if(failures||lastNotice)$('status').textContent=`회의 종료${failures?` · 실패한 응답 ${failures}개`:''}${lastNotice?` · ${lastNotice}`:''}`;return;
     }
@@ -238,7 +238,7 @@ $('composer').addEventListener('submit',async event=>{
     while(true){const {done,value}=await reader.read();buffer+=decoder.decode(value||new Uint8Array(),{stream:!done});let index;while((index=buffer.indexOf('\n'))>=0){const line=buffer.slice(0,index);buffer=buffer.slice(index+1);if(line){const e=JSON.parse(line);if(e.type==='done')doneEvent=true;if(e.type==='error')failures++;if(e.type==='notice')lastNotice=e.text;onEvent(e,mode,workflow);}}if(done)break;}
     if(!doneEvent)throw new Error('회의가 완료되지 않았습니다. 응답이 남아 있으면 회의록을 내보내세요.');
     if(failures||lastNotice)$('status').textContent=`회의 종료${failures?` · 실패한 응답 ${failures}개`:''}${lastNotice?` · ${lastNotice}`:''}`;
-  }catch(error){progressFailure(localServer?(error.name==='AbortError'?'cancelled':'failed'):'unknown');$('status').textContent=error.name==='AbortError'?'회의를 중단했습니다. 이미 사용한 계정 한도나 API 비용은 되돌릴 수 없습니다.':error.message;}
+  }catch(error){if(['rejected','not_submitted'].includes(error.submissionState)){const last=messages.at(-1);if(last?.speaker==='사용자'&&last.text===text){messages.pop();save();render();}$('message').value=text;setComposerOpen(true);}progressFailure(localServer?(error.name==='AbortError'?'cancelled':'failed'):['rejected','not_submitted'].includes(error.submissionState)?'not_submitted':'unknown');if(executionProgress&&!executionProgress.terminal)executionProgress.pausedAt=Date.now();$('status').textContent=error.name==='AbortError'?'회의를 중단했습니다. 이미 사용한 계정 한도나 API 비용은 되돌릴 수 없습니다.':error.message;}
   finally{state(false);}
 });
 $('stop').onclick=async()=>{if(localServer)controller?.abort();else if(remoteJob){try{await remoteJson(`/api/jobs/${remoteJob}/cancel`,{method:'POST',headers:{'Content-Type':'application/json'},body:'{}'});$('status').textContent='맥에 중단을 요청했습니다.';}catch(error){$('status').textContent=error.message;}}};
@@ -357,7 +357,7 @@ async function resumeMeetingJob(id,open=true){
       messages=replayHistory(messages,job.history,job.mode,job.workflow);render();startProgress(job.createdAt);state(true);remoteJob=id;
       await pollJob(id,data=>{for(const e of data.events)onEvent(e,job.mode,job.workflow,true);save();render();});
     }else{remoteJob=id;await pollJob(id);await loadRooms();$('dashboard-status').textContent='이전 작업 결과를 확인했습니다.';}
-  }catch(error){progressFailure();if(error.status===404){localStorage.removeItem('ideas-pending-job');$('resume-job').hidden=true;remoteJob=null;}$('status').textContent=error.message;$('dashboard-status').textContent=error.message;}finally{resumingJob=false;state(false);}
+  }catch(error){progressFailure();if(error.status===404){localStorage.removeItem('ideas-pending-job');$('resume-job').hidden=true;remoteJob=null;progressFailure('not_submitted');}else if(executionProgress&&!executionProgress.terminal)executionProgress.pausedAt=Date.now();$('status').textContent=error.message;$('dashboard-status').textContent=error.message;}finally{resumingJob=false;state(false);}
 }
 $('resume-job').onclick=()=>{const id=localStorage.getItem('ideas-pending-job');if(id)void resumeMeetingJob(id);};
 const tools=$('room-tools');

@@ -17,7 +17,7 @@ export function progressEvent(p,e){
   return p;
 }
 export function progressJob(p,job,now=Date.now()){
-  p.startedAt??=time(job.createdAt);p.checkedAt=now;p.connection='online';
+  p.startedAt??=time(job.createdAt);p.checkedAt=now;p.connection='online';p.pausedAt=null;
   if(['done','failed','cancelled','interrupted'].includes(job.status)){p.terminal=job.status;p.finishedAt=time(job.finishedAt)||p.finishedAt||now;for(const a of Object.values(p.agents))a.active=false;}
   return p;
 }
@@ -25,8 +25,8 @@ export function duration(ms){const seconds=Math.max(0,Math.floor(ms/1000));retur
 export function progressView(p,now=Date.now()){
   const active=Object.values(p.agents).filter(a=>a.active),stale=p.connection!=='online'||!p.checkedAt||now-p.checkedAt>(p.staleAfterMs||15000);
   const state=p.terminal?'finished':stale?'unknown':'running';
-  const title=p.terminal?({done:'작업 종료',failed:'작업 실패',cancelled:'사용자 중단',interrupted:'워커 재시작으로 중단'}[p.terminal]||'실행 상태 확인 필요'):stale?'연결 확인 중 · 실행 여부 미확인':active.length?`${active.map(a=>a.speaker).join(' · ')} 작업 중`:'맥에서 다음 단계 진행 중';
-  return {state,title,elapsed:p.startedAt?`전체 경과 ${duration((p.finishedAt||now)-p.startedAt)}`:'전체 시작 시각 미기록',connection:p.checkedAt?`마지막 연결 확인 ${duration(now-p.checkedAt)} 전`:'맥 연결 확인 대기',answers:`답변 ${p.answers}개 수신`,agents:active.map(a=>({
+  const title=p.terminal?({done:'작업 종료',failed:'작업 실패',cancelled:'사용자 중단',interrupted:'워커 재시작으로 중단',not_submitted:'전송 실패 · 맥에 접수되지 않음'}[p.terminal]||'실행 상태 확인 필요'):p.pausedAt?'연결 끊김 · 자동 조회 중지':stale?'연결 확인 중 · 실행 여부 미확인':active.length?`${active.map(a=>a.speaker).join(' · ')} 작업 중`:'맥에서 다음 단계 진행 중';
+  return {state,title,elapsed:p.startedAt?`전체 경과 ${duration((p.finishedAt||p.pausedAt||now)-p.startedAt)}`:'전체 시작 시각 미기록',connection:p.checkedAt?`마지막 연결 확인 ${duration(now-p.checkedAt)} 전`:'맥 연결 확인 대기',answers:`답변 ${p.answers}개 수신`,agents:active.map(a=>({
     speaker:a.speaker,detail:`${a.round?`${a.round}번째 차례 · `:''}${a.phase==='team-plan'?'독립 접근법 · ':''}${activityLabels[a.activity]}${a.startedAt?` · ${duration(now-a.startedAt)} 경과`:''}`,
     note:stale?'웹 연결이 끊겨 현재 AI 활동을 확인할 수 없습니다.':a.lastActivity?`마지막 AI 활동 ${duration(now-a.lastActivity)} 전${now-a.lastActivity>90000?' · 새 활동 보고를 기다리고 있습니다.':''}`:'세부 활동 보고 대기 · 응답 생성과 도구 작업을 아직 구분할 수 없습니다.'
   }))};
@@ -37,4 +37,17 @@ export function replayHistory(saved,history=[],mode,workflow){
 }
 export function jobFailureMessage(job){
   return job.error==='terminated'?'맥의 응답 연결이 끊겨 작업이 중단됐습니다. 저장된 답변과 파일은 남아 있습니다. 같은 팀으로 이어서 진행할 수 있습니다.':job.error||'작업이 완료되지 않았습니다.';
+}
+
+// Never replay POST after a lost acknowledgement: confirm the same ID with one GET.
+export async function submitJobOnce(json,id,type,request){
+  try{return await json('/api/jobs',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({id,type,request})});}
+  catch(error){
+    if(error.status>=400&&error.status<500){error.submissionState='rejected';throw error;}
+    try{return await json(`/api/jobs/${id}?after=0`);}
+    catch(check){
+      if(check.status===404)throw Object.assign(new Error('질문이 맥에 접수되지 않았습니다. 입력 내용을 복원했으니 다시 보내세요.'),{status:404,submissionState:'not_submitted'});
+      throw Object.assign(new Error('전송 결과를 확인하지 못해 자동 조회를 멈췄습니다. 중복 실행을 막기 위해 다시 보내지 않았습니다. 이전 작업 다시 조회를 눌러 접수 여부를 확인하세요.'),{submissionState:'unknown'});
+    }
+  }
 }
