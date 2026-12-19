@@ -64,3 +64,9 @@ test('HTTP 통합: 화면 제공, 같은 출처 데모, 외부 출처 및 비밀
     assert.equal((await fetch(url+'/api/meeting',{...options,body:JSON.stringify(request)})).status,400);
   }finally{await new Promise(resolve=>server.close(resolve));await rm(dir,{recursive:true,force:true});}
 });
+
+test('문맥을 줄여 보내도 저장된 전체 대화와 새 답변을 보존함',async()=>{
+ const root=await mkdtemp(path.join(tmpdir(),'ideas-history-'));const server=createServer({projectRoot:root,env:{}});await new Promise(r=>server.listen(0,'127.0.0.1',r));const base=`http://127.0.0.1:${server.address().port}`;
+ const post=async history=>{const r=await fetch(base+'/api/meeting',{method:'POST',headers:{Origin:base,'Content-Type':'application/json'},body:JSON.stringify({history,historyWindowed:true,participants:['gpt'],mode:'demo',review:false})});assert.equal(r.status,200);await r.text();};
+ try{await post([{speaker:'사용자',text:'처음 원본 요청'}]);const before=(await(await fetch(base+'/api/session')).json()).messages;await post([{speaker:'사용자',text:'새 질문만 전달'}]);const after=(await(await fetch(base+'/api/session')).json()).messages;assert.deepEqual(after.slice(0,before.length),before);assert.ok(after.some(m=>m.text==='새 질문만 전달'));assert.ok(after.length>before.length);}finally{await new Promise(r=>server.close(r));await rm(root,{recursive:true,force:true});}
+});

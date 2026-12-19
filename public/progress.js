@@ -51,3 +51,13 @@ export async function submitJobOnce(json,id,type,request){
     }
   }
 }
+
+export function boundedHistory(items,current,{maxChars=24000,maxMessages=100}={}){
+  const history=[...items.map(({speaker,text})=>({speaker,text})),{speaker:'사용자',text:current}];
+  if(history.length<=maxMessages&&history.reduce((n,m)=>n+m.text.length,0)<=maxChars)return {history,windowed:false};
+  if(current.length>maxChars)throw new Error('새 질문이 너무 깁니다. 질문을 나누어 보내세요.');
+  const first=items.find(m=>m.speaker==='사용자'),anchor=first?{speaker:'사용자',text:first.text.slice(0,4000)+(first.text.length>4000?'\n[처음 요청 일부 생략]':'')}:null;
+  let remaining=maxChars-current.length-(anchor?.text.length||0);const recent=[];
+  for(let i=items.length-1;i>=0&&recent.length<maxMessages-2;i--){const m=items[i];if(m===first)break;if(m.text.length<=remaining){recent.unshift({speaker:m.speaker,text:m.text});remaining-=m.text.length;}else{const mark='\n[이전 발언 일부 생략]';if(remaining>mark.length+200)recent.unshift({speaker:m.speaker,text:m.text.slice(0,remaining-mark.length)+mark});break;}}
+  return {history:[...(anchor?[anchor]:[]),...recent,{speaker:'사용자',text:current}],windowed:true};
+}

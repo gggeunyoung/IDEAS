@@ -1,5 +1,5 @@
 import {pollDelay,hasJobUpdate,waitForPoll} from './polling.js';
-import {newProgress,progressEvent,progressJob,progressView,replayHistory,jobFailureMessage,submitJobOnce} from './progress.js';
+import {newProgress,progressEvent,progressJob,progressView,replayHistory,jobFailureMessage,submitJobOnce,boundedHistory} from './progress.js';
 const $=id=>document.getElementById(id);
 // Shown by default in index.html; only a page actually served by the room server reaches this line.
 $('boot-warning')?.remove();
@@ -216,7 +216,8 @@ $('composer').addEventListener('submit',async event=>{
   const people=mode==='subscription'?config.local:config.participants;
   if(mode!=='demo'&&ids.some(id=>!people.find(p=>p.id===id).ready)){$('status').textContent=mode==='subscription'?'선택한 참가자의 계정으로 CLI에 로그인하고 상태를 새로고침하세요.':'선택한 참가자의 API 키를 .env에 설정하고 서버를 재시작하세요.';return;}
   // Seed a new team with the recent discussion; resumed teams also keep their own durable record.
-  const history=workflow==='team'?[]:messages.filter(m=>!m.error&&m.mode!=='demo'&&(m.type!=='goal'||m.final)).map(m=>({speaker:m.speaker,text:m.text}));
+  const recentContext=boundedHistory(messages.filter(m=>!m.error&&m.mode!=='demo'&&(m.type!=='goal'||m.final)),text);
+  const history=workflow==='team'?[]:recentContext.history.slice(0,-1);
   if(workflow==='team'){let remaining=Math.max(0,23000-text.length);for(const m of messages.filter(m=>!m.error&&m.mode!=='demo'&&m.type!=='goal').slice(-8).reverse()){if(remaining<100)break;const excerpt=m.text.slice(0,Math.min(3000,remaining));history.unshift({speaker:m.speaker,text:excerpt});remaining-=excerpt.length;}}
   history.push({speaker:'사용자',text});
   if(history.length>100||history.reduce((n,m)=>n+m.text.length,0)>24000){$('status').textContent='대화가 길어졌습니다. 회의록을 내보낸 후 새 회의를 시작하세요.';return;}
@@ -225,7 +226,7 @@ $('composer').addEventListener('submit',async event=>{
   controller=new AbortController();startProgress(new Date().toISOString());state(true);$('status').textContent=mode==='subscription'?'구독 CLI를 호출합니다. 앱 화면을 조작하지 않습니다.':mode==='live'?'별도 과금 API 호출을 시작합니다.':'무료 데모를 시작합니다.';
   let failures=0,lastNotice='';$('artifact').hidden=true;
   try{
-    const request={roomId:currentRoom,history,participants:ids,mode,review:$('review').checked,workflow,writer:$('writer').value,files,webSearch:mode==='subscription'&&$('web-search').checked,...(workflow==='goal'?{budget:{minutes:Number($('goal-minutes').value),maxCalls:Number($('goal-calls').value)}}:{}),...(workflow==='team'?{execution:$('team-execution').value,teamFocus:$('team-focus').value,budget:{minutes:Number($('team-minutes').value),maxTurns:Number($('team-turns').value)},newTeam:$('team-new').checked}:{})};
+    const request={roomId:currentRoom,history,historyWindowed:workflow!=='team'&&recentContext.windowed,participants:ids,mode,review:$('review').checked,workflow,writer:$('writer').value,files,webSearch:mode==='subscription'&&$('web-search').checked,...(workflow==='goal'?{budget:{minutes:Number($('goal-minutes').value),maxCalls:Number($('goal-calls').value)}}:{}),...(workflow==='team'?{execution:$('team-execution').value,teamFocus:$('team-focus').value,budget:{minutes:Number($('team-minutes').value),maxTurns:Number($('team-turns').value)},newTeam:$('team-new').checked}:{})};
     if(!localServer){
       messages.push({speaker:'사용자',text,mode,workflow});save();render();$('message').value='';setComposerOpen(false);$('status').textContent=workflow==='team'?`맥에서 팀 작업 시작 · 최대 ${request.budget.minutes}분 / ${request.budget.maxTurns}차례. 웹을 닫아도 맥에서 진행하며 나중에 다시 조회할 수 있습니다.`:workflow==='goal'?`맥에서 목표 실행 시작 · 최대 ${request.budget.minutes}분 / ${request.budget.maxCalls}회. 웹을 닫아도 맥에서 진행하며 나중에 다시 조회할 수 있습니다.`:'질문 전송 중 · 맥 접수 확인을 기다리고 있습니다.';
       await submitRemoteJob('meeting',request,job=>{for(const e of job.events){if(e.type==='error')failures++;if(e.type==='notice')lastNotice=e.text;onEvent(e,mode,workflow,true);}save();render();});

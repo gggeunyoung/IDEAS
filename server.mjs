@@ -44,7 +44,7 @@ export function createServer({env=process.env,invoke,invokeLocal,invokeTeam,sync
     if(req.method==='GET'){
       try{
         const room=await registry.resolve(url.searchParams.get('roomId'));const dirs=await storage(room);
-        if(route==='/api/config')return send(200,{localAuth:{claude:true},roomKinds:['chat','project'],participants:publicConfig(env),local:await status({env}),projectName:room.name,room,pcWork:room.kind==='chat'?{available:false}:pcCapabilities(room.root),collaborationPolicy:collaborationPolicyInfo,gitSync:room.kind==='project'?await readProjectSync(room.root):{},pricingDate:'2026-10-11'});
+        if(route==='/api/config')return send(200,{historyWindowVersion:1,localAuth:{claude:true},roomKinds:['chat','project'],participants:publicConfig(env),local:await status({env}),projectName:room.name,room,pcWork:room.kind==='chat'?{available:false}:pcCapabilities(room.root),collaborationPolicy:collaborationPolicyInfo,gitSync:room.kind==='project'?await readProjectSync(room.root):{},pricingDate:'2026-10-11'});
         if(route==='/api/files')return send(200,{files:room.kind==='chat'?[]:await projectFiles(room.root)});
         if(route==='/api/session')return send(200,{messages:await loadSession(room.root)});
         if(route==='/api/deliverables')return send(200,{items:await listDeliverables(dirs.deliverableDir)});
@@ -83,7 +83,7 @@ export function createServer({env=process.env,invoke,invokeLocal,invokeTeam,sync
       if(busy||claudeLogin.active())return send(409,{error:'진행 중인 회의 또는 Claude 로그인 연결이 있습니다. 완료 후 다시 보내세요.'});busy=true;acquired=true;
       const saved=await loadSession(room.root);
       // Team runs carry their own memory in .ideas/team, so the room transcript is appended rather than replaced.
-      const messages=request.workflow==='team'?[...saved,{...request.history.at(-1),mode:request.mode,workflow:request.workflow}]:request.history.map((m,index)=>{const previous=saved[index];return previous&&previous.speaker===m.speaker&&previous.text===m.text?previous:{...m,mode:request.mode,workflow:request.workflow};});await saveSession(room.root,messages);
+      const messages=(request.workflow==='team'||request.historyWindowed===true)?[...saved,{...request.history.at(-1),mode:request.mode,workflow:request.workflow}]:request.history.map((m,index)=>{const previous=saved[index];return previous&&previous.speaker===m.speaker&&previous.text===m.text?previous:{...m,mode:request.mode,workflow:request.workflow};});await saveSession(room.root,messages);
       res.on('close',()=>{if(!res.writableEnded)controller.abort();});res.writeHead(200,{'Content-Type':'application/x-ndjson; charset=utf-8'});
       const signal=AbortSignal.any([controller.signal,AbortSignal.timeout(request.workflow==='team'?teamBudget(request.budget).minutes*60000+30000:request.workflow==='goal'?goalBudget(request.budget).minutes*60000+30000:request.workflow==='files'?600000:request.mode==='subscription'?300000:120000)]);
       const events=[],generated=new Set();let completed=false,runError;

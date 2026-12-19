@@ -7,6 +7,7 @@ import {runTeamWorkflow,teamBudget} from './team-workflow.mjs';
 
 export function validateRequest(value) {
   if(!value || !Array.isArray(value.history) || !value.history.length || value.history.length>100) throw new Error('대화 기록을 1~100개로 보내세요.');
+  if(value.historyWindowed!=null&&typeof value.historyWindowed!=='boolean')throw new Error('대화 문맥 설정을 확인하세요.');
   const speakers=new Set(['사용자','실행기',...catalog.map(p=>p.name)]);
   if(value.history.some(m=>!m||!speakers.has(m.speaker)||typeof m.text!=='string'||!m.text.trim())) throw new Error('잘못된 대화 기록입니다.');
   if(value.history.at(-1).speaker!=='사용자') throw new Error('마지막 메시지는 사용자 메시지여야 합니다.');

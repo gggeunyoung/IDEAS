@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {newProgress,progressEvent,progressJob,progressView,replayHistory,jobFailureMessage,submitJobOnce} from '../public/progress.js';
+import {newProgress,progressEvent,progressJob,progressView,replayHistory,jobFailureMessage,submitJobOnce,boundedHistory} from '../public/progress.js';
 import {createActivityReporter} from '../agent-activity.mjs';
 import {runProcess,subscriptionEnv,callTeamAgent,parseTeamTurn} from '../local-agents.mjs';
 import {mkdtemp,rm} from 'node:fs/promises';
@@ -113,4 +113,10 @@ test('미접수와 접수 여부 미확인은 구분하고 권한 거절에는 �
 test('조회 중단은 경과 시계를 멈추고 실제 재조회 성공 시 다시 진행함',()=>{
   const p=newProgress(start);p.connection='offline';p.pausedAt=base+3000;assert.equal(progressView(p,base+180000).elapsed,'전체 경과 3초');assert.match(progressView(p).title,/조회 중지/);
   progressJob(p,{status:'running'},base+180000);assert.equal(p.pausedAt,null);assert.equal(progressView(p,base+180001).state,'running');p.terminal='not_submitted';assert.match(progressView(p).title,/접수되지 않음/);
+});
+
+test('긴 대화는 첫 요청과 최근 발언·새 질문을 예산 안에 담고 원본을 바꾸지 않음',()=>{
+  const items=[{speaker:'사용자',text:'원래 목표'},...Array.from({length:120},(_,i)=>({speaker:i%2?'GPT':'Claude',text:String(i)+'x'.repeat(1500)}))],snapshot=JSON.stringify(items);
+  const result=boundedHistory(items,'맘에 안들어 다시 해봐');assert.equal(result.windowed,true);assert.ok(result.history.length<=100);assert.ok(result.history.reduce((n,m)=>n+m.text.length,0)<=24000);assert.equal(result.history[0].text,'원래 목표');assert.equal(result.history.at(-1).text,'맘에 안들어 다시 해봐');assert.ok(result.history.some(m=>m.text===items.at(-1).text));assert.equal(JSON.stringify(items),snapshot);
+  assert.equal(boundedHistory([{speaker:'GPT',text:'짧은 답'}],'다음 질문').windowed,false);
 });
