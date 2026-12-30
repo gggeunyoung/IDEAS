@@ -1,7 +1,7 @@
 import {workerAddress} from '../remote-proxy.mjs';
 
 // Keep the worker and its jobs alive when only the public tunnel has stopped working.
-export function createTunnelSupervisor({origin,bridgeToken,spawnTunnel,saveConnection=async()=>{},log=()=>{},fetchImpl=fetch,now=Date.now,setTimer=setTimeout,clearTimer=clearTimeout,startupGraceMs=20000,startupTimeoutMs=90000,addressReadyTimeoutMs=180000,failureLimit=3,registrationRetryMs=30000,maxRegistrationRetryMs=1800000}={}){
+export function createTunnelSupervisor({origin,bridgeToken,spawnTunnel,saveConnection=async()=>{},log=()=>{},fetchImpl=fetch,now=Date.now,setTimer=setTimeout,clearTimer=clearTimeout,startupGraceMs=20000,startupTimeoutMs=90000,addressReadyTimeoutMs=180000,dnsReadyTimeoutMs=1800000,failureLimit=3,registrationRetryMs=30000,maxRegistrationRetryMs=1800000}={}){
   let current=null,stopped=false,retryTimer,busy=false;
   const active=session=>!stopped&&current===session&&!session.restarting;
   const request=(url,options={})=>fetchImpl(url,{...options,redirect:'error',signal:AbortSignal.timeout(10000),headers:{Authorization:'Bearer '+bridgeToken,...options.headers}});
@@ -57,23 +57,28 @@ export function createTunnelSupervisor({origin,bridgeToken,spawnTunnel,saveConne
     const session=current;
     if(!active(session))return;
     if(!session.url){if(now()-session.startedAt>=startupTimeoutMs)restart(session,'중계 주소 발급 시간 초과');return;}
-    if(!initial&&now()-session.addressAt<startupGraceMs)return;
+    if(!initial&&(now()-session.addressAt<startupGraceMs||now()<(session.nextProbeAt||0)))return;
     busy=true;
     try{
       let direct;
       try{direct=await health(session.url);}
       catch(error){
         if(!active(session))return;
-        if(!session.verified&&now()-session.addressAt<addressReadyTimeoutMs){
-          const dnsFailure=['ENOTFOUND','EAI_AGAIN'].includes(error.cause?.code||error.code);
-          log(dnsFailure?'중계 주소 DNS 응답 대기 · 로그인 연결 준비 중':'새 중계의 외부 응답 대기 · 아직 연결 완료가 아닙니다.');return;
+        const dnsFailure=['ENOTFOUND','EAI_AGAIN'].includes(error.cause?.code||error.code);
+        if(!session.verified&&now()-session.addressAt<(dnsFailure?dnsReadyTimeoutMs:addressReadyTimeoutMs)){
+          if(dnsFailure){
+            session.dnsWaits=(session.dnsWaits||0)+1;
+            session.nextProbeAt=now()+Math.min(120000,30000*2**Math.min(session.dnsWaits-1,2));
+            log('중계 주소 DNS 반영 대기 · 같은 주소를 유지합니다 (최대 '+Math.ceil(dnsReadyTimeoutMs/60000)+'분)');
+          }else log('새 중계의 외부 응답 대기 · 아직 연결 완료가 아닙니다.');return;
         }
+        session.nextProbeAt=0;
         session.failures++;log(`외부 중계 응답 실패 ${session.failures}/${failureLimit}`);
         if(session.failures>=failureLimit)restart(session,'외부 중계 연결 끊김 감지');return;
       }
       if(!active(session))return;
       if(session.instanceId&&session.instanceId!==direct){session.registered=false;session.nextRegistrationAt=0;session.registrationFailures=0;}
-      session.instanceId=direct;session.verified=true;session.failures=0;
+      session.instanceId=direct;session.verified=true;session.failures=0;session.nextProbeAt=0;session.dnsWaits=0;
       if(!session.registered)await register(session);
     }finally{busy=false;}
   }

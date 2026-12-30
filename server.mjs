@@ -44,7 +44,7 @@ export function createServer({env=process.env,invoke,invokeLocal,invokeTeam,sync
     if(req.method==='GET'){
       try{
         const room=await registry.resolve(url.searchParams.get('roomId'));const dirs=await storage(room);
-        if(route==='/api/config')return send(200,{chatAnswerVersion:1,historyWindowVersion:1,localAuth:{claude:true},roomKinds:['chat','project'],participants:publicConfig(env),local:await status({env}),projectName:room.name,room,pcWork:room.kind==='chat'?{available:false}:pcCapabilities(room.root),collaborationPolicy:collaborationPolicyInfo,gitSync:room.kind==='project'?await readProjectSync(room.root):{},pricingDate:'2026-10-11'});
+        if(route==='/api/config')return send(200,{tunnelRecoveryVersion:2,chatAnswerVersion:1,historyWindowVersion:1,localAuth:{claude:true},roomKinds:['chat','project'],participants:publicConfig(env),local:await status({env}),projectName:room.name,room,pcWork:room.kind==='chat'?{available:false}:pcCapabilities(room.root),collaborationPolicy:collaborationPolicyInfo,gitSync:room.kind==='project'?await readProjectSync(room.root):{},pricingDate:'2026-10-11'});
         if(route==='/api/files')return send(200,{files:room.kind==='chat'?[]:await projectFiles(room.root)});
         if(route==='/api/session')return send(200,{messages:await loadSession(room.root)});
         if(route==='/api/deliverables')return send(200,{items:await listDeliverables(dirs.deliverableDir)});

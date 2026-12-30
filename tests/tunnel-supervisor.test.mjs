@@ -42,7 +42,7 @@ test('unresolved tunnel addresses are never published; DNS readiness is bounded 
   let dnsBroken=true,registrations=0;const f=fixture(async url=>{if(url.endsWith('/register')){registrations++;return new Response('{}');}if(dnsBroken)throw Object.assign(new Error('fetch failed'),{cause:{code:'ENOTFOUND'}});return healthy();});
   f.address();await pause();assert.equal(registrations,0);assert.equal(f.saves.length,0);assert.ok(f.logs.some(l=>l.includes('DNS')));
   f.advance(90000);await f.supervisor.tick();assert.deepEqual(f.children[0].signals,[]);assert.equal(registrations,0);
-  dnsBroken=false;await f.supervisor.tick();assert.equal(registrations,1);assert.equal(f.saves.length,1);f.supervisor.stop();
+  dnsBroken=false;f.advance(60000);await f.supervisor.tick();assert.equal(registrations,1);assert.equal(f.saves.length,1);f.supervisor.stop();
 });
 test('a new tunnel that never becomes reachable is eventually replaced without publishing it',async()=>{
   const f=fixture(async()=>{throw new Error('unreachable');});f.address();await pause();f.advance(180000);for(let i=0;i<3;i++)await f.supervisor.tick();assert.deepEqual(f.children[0].signals,['SIGTERM']);assert.equal(f.saves.length,0);f.supervisor.stop();
@@ -63,4 +63,13 @@ test('paused Vercel uses exponential registration backoff without stopping Mac w
 test('a changed worker instance re-registers once even if the tunnel address is unchanged',async()=>{
  let instance='worker-1',registrations=0;const f=fixture(async url=>{if(url.endsWith('/register')){registrations++;return new Response('{}');}return healthy(instance);});
  f.address();await pause();instance='worker-2';f.advance(30000);await f.supervisor.tick();f.advance(30000);await f.supervisor.tick();assert.equal(registrations,2);assert.equal(f.saves.length,2);f.supervisor.stop();
+});
+
+test('DNS 반영이 7분 늦어져도 주소를 버리지 않고 같은 터널이 공개되면 등록함',async()=>{
+ let ready=false,registrations=0,probes=0;const f=fixture(async url=>{if(url.endsWith('/register')){registrations++;return new Response('{}');}probes++;if(!ready)throw Object.assign(new Error('NXDOMAIN'),{cause:{code:'ENOTFOUND'}});return healthy();});f.address();await pause();
+ for(let i=0;i<14;i++){f.advance(30000);await f.supervisor.tick();}assert.deepEqual(f.children[0].signals,[]);assert.equal(registrations,0);assert.ok(probes<9);
+ ready=true;f.advance(120000);await f.supervisor.tick();assert.equal(registrations,1);assert.equal(f.saves.length,1);assert.equal(f.children.length,1);f.supervisor.stop();
+});
+test('DNS 대기도 30분으로 제한하고 끝내 응답하지 않는 주소만 교체함',async()=>{
+ const f=fixture(async()=>{throw Object.assign(new Error('NXDOMAIN'),{cause:{code:'ENOTFOUND'}});});f.address();await pause();f.advance(1800000);for(let i=0;i<3;i++)await f.supervisor.tick();assert.deepEqual(f.children[0].signals,['SIGTERM']);assert.equal(f.saves.length,0);f.supervisor.stop();
 });
