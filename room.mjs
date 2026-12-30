@@ -1,3 +1,4 @@
+import {runChatConversation} from './chat-conversation.mjs';
 import {closingAnswerSchema,unpackClosingAnswer,meetingSummary} from './meeting-summary.mjs';
 import {catalog,promptFor,callProvider} from './providers.mjs';
 import {callLocalAgent} from './local-agents.mjs';
@@ -27,8 +28,9 @@ export function validateRequest(value) {
   return value;
 }
 
-async function runMeetingSteps(request,emit,{env=process.env,invoke=callProvider,invokeLocal=callLocalAgent,invokeTeam,syncBranch,signal,context='',deliverableDir,projectRoot}={}) {
+async function runMeetingSteps(request,emit,{chatRoom=false,env=process.env,invoke=callProvider,invokeLocal=callLocalAgent,invokeTeam,syncBranch,signal,context='',deliverableDir,projectRoot}={}) {
   const {history,participants,review,mode}=validateRequest(request);
+  if(chatRoom)return runChatConversation(request,emit,{env,invoke,invokeLocal,signal,deliverableDir});
   if(request.workflow==='team')return runTeamWorkflow(request,emit,{env,signal,context,projectRoot,deliverableDir,...(invokeTeam?{invokeTeam}:{}),...(syncBranch?{syncBranch}:{})});
   if(request.workflow==='goal')return runGoalWorkflow(request,emit,{env,invokeLocal,signal,context,deliverableDir});
   if(request.workflow==='files')return runFileWorkflow(request,emit,{env,invokeLocal,signal,context,deliverableDir});
@@ -85,6 +87,6 @@ async function runMeetingSteps(request,emit,{env=process.env,invoke=callProvider
 export async function runMeeting(request,emit,options={}){
   validateRequest(request);const events=[];let summarized=false;
   const finish=error=>{if(!summarized){summarized=true;emit(meetingSummary(request,events,{error,cancelled:options.signal?.aborted}));}};
-  const forward=event=>{if(['answer','error','goal'].includes(event.type))events.push(event);if(event.type==='done')finish();emit(event);};
+  const forward=event=>{if(event.type==='summary'&&event.phase==='chat-final')summarized=true;if(['answer','error','goal'].includes(event.type))events.push(event);if(event.type==='done')finish();emit(event);};
   try{await runMeetingSteps(request,forward,options);finish();}catch(error){finish(error);throw error;}
 }

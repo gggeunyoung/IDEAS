@@ -20,7 +20,7 @@ test('대화방은 GitHub 없이 이름만으로 만들고 같은 이름의 기�
   await rm(first.root,{recursive:true});await symlink(home,first.root,'junction');await assert.rejects(reopened.resolve(first.id),/저장 위치/);
 }));
 test('대화방 API는 대화를 방별 저장하고 Git 저장과 파일 작업은 AI 호출 전에 거절함',async()=>fixture(async home=>{
-  let calls=0,saves=0;const server=createServer({env:{},projectRoot:home,roomHome:home,roomRegistryFile:path.join(home,'private','rooms.json'),saveGit:async()=>{saves++;assert.fail('대화방 Git 저장 금지');},github:async()=>assert.fail('대화방 GitHub 조회 금지'),status:async()=>[{id:'gpt',ready:true},{id:'claude',ready:true}],invokeLocal:async id=>{calls++;return {speaker:id==='gpt'?'GPT':'Claude',provider:id,text:'대화 답변 '+id};}});
+  let calls=0,saves=0;const server=createServer({env:{},projectRoot:home,roomHome:home,roomRegistryFile:path.join(home,'private','rooms.json'),saveGit:async()=>{saves++;assert.fail('대화방 Git 저장 금지');},github:async()=>assert.fail('대화방 GitHub 조회 금지'),status:async()=>[{id:'gpt',ready:true},{id:'claude',ready:true}],invokeLocal:async (id,prompt,options)=>{calls++;if(options.outputSchema?.properties?.documents)return {provider:'gpt',speaker:'GPT',text:JSON.stringify({message:'대화 답변 종합본',requirements:['사용자 요청'],closingNotes:{answers:['종합 답변'],decisions:[],questions:[]},documents:[]})};return {speaker:id==='gpt'?'GPT':'Claude',provider:id,text:'대화 답변 '+id};}});
   await new Promise(r=>server.listen(0,'127.0.0.1',r));const base=`http://127.0.0.1:${server.address().port}`;
   const post=(route,body)=>fetch(base+route,{method:'POST',headers:{Origin:base,'Content-Type':'application/json'},body:JSON.stringify(body)});
   try{
@@ -30,7 +30,7 @@ test('대화방 API는 대화를 방별 저장하고 Git 저장과 파일 작업
     assert.deepEqual((await (await fetch(base+'/api/files'+scope)).json()).files,[]);
     const request={roomId:room.id,mode:'subscription',workflow:'discuss',participants:['gpt','claude'],review:true,history:[{speaker:'사용자',text:'서로 다른 관점으로 생각해줘'}]};
     const meeting=await post('/api/meeting',request);assert.equal(meeting.status,200);const events=(await meeting.text()).trim().split('\n').map(JSON.parse);
-    assert.equal(calls,4);assert.equal(events.filter(e=>e.type==='answer').length,4);assert.ok(!events.some(e=>e.type==='git'));assert.equal(saves,0);
+    assert.equal(calls,5);assert.equal(events.filter(e=>e.type==='answer').length,4);assert.ok(!events.some(e=>e.type==='git'));assert.equal(saves,0);
     assert.equal((await (await fetch(base+'/api/session'+scope)).json()).messages.length,6);
     assert.deepEqual((await (await fetch(base+'/api/session')).json()).messages,[]);
     const artifact=events.find(e=>e.type==='artifact');assert.match(await (await fetch(base+artifact.url)).text(),/대화 답변/);
@@ -39,7 +39,7 @@ test('대화방 API는 대화를 방별 저장하고 Git 저장과 파일 작업
     assert.deepEqual((await (await fetch(base+'/api/session?roomId='+second.id)).json()).messages,[]);
     assert.equal((await post('/api/room-save',{roomId:room.id})).status,400);
     for(const changes of [{workflow:'files',writer:'gpt'},{workflow:'team',writer:'gpt'},{workflow:'goal',writer:'gpt'},{files:['README.md']}])assert.equal((await post('/api/meeting',{...request,...changes})).status,400);
-    assert.equal(calls,4);assert.equal(saves,0);
+    assert.equal(calls,5);assert.equal(saves,0);
     assert.equal((await post('/api/rooms',{kind:'invalid',name:'거절'})).status,400);
   }finally{await new Promise(r=>server.close(r));}
 }));

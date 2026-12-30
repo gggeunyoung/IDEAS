@@ -120,3 +120,5 @@ test('긴 대화는 첫 요청과 최근 발언·새 질문을 예산 안에 담
   const result=boundedHistory(items,'맘에 안들어 다시 해봐');assert.equal(result.windowed,true);assert.ok(result.history.length<=100);assert.ok(result.history.reduce((n,m)=>n+m.text.length,0)<=24000);assert.equal(result.history[0].text,'원래 목표');assert.equal(result.history.at(-1).text,'맘에 안들어 다시 해봐');assert.ok(result.history.some(m=>m.text===items.at(-1).text));assert.equal(JSON.stringify(items),snapshot);
   assert.equal(boundedHistory([{speaker:'GPT',text:'짧은 답'}],'다음 질문').windowed,false);
 });
+
+test('대화방 GPT 최종 답변은 수신 답변에 포함하고 일반 회의 정리는 중복 집계하지 않음',()=>{const p=newProgress();progressEvent(p,{type:'summary',phase:'summary'});assert.equal(p.answers,0);progressEvent(p,{type:'summary',phase:'chat-final',provider:'gpt'});assert.equal(p.answers,1);});

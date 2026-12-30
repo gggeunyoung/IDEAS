@@ -12,6 +12,7 @@ export function progressEvent(p,e){
   if(e.type==='answer'||e.type==='error'){
     const a=agent();if(a){a.active=false;a.activity=e.type==='error'?'failed':'done';}if(e.type==='answer')p.answers++;
   }
+  if(e.type==='summary'&&e.phase==='chat-final'){p.answers++;const a=agent();if(a)a.active=false;}
   if(e.type==='goal'&&e.final)p.finalLabel=e.status;
   if(e.type==='done'){p.terminal='done';p.finishedAt=at;for(const a of Object.values(p.agents))a.active=false;}
   return p;

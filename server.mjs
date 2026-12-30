@@ -44,7 +44,7 @@ export function createServer({env=process.env,invoke,invokeLocal,invokeTeam,sync
     if(req.method==='GET'){
       try{
         const room=await registry.resolve(url.searchParams.get('roomId'));const dirs=await storage(room);
-        if(route==='/api/config')return send(200,{historyWindowVersion:1,localAuth:{claude:true},roomKinds:['chat','project'],participants:publicConfig(env),local:await status({env}),projectName:room.name,room,pcWork:room.kind==='chat'?{available:false}:pcCapabilities(room.root),collaborationPolicy:collaborationPolicyInfo,gitSync:room.kind==='project'?await readProjectSync(room.root):{},pricingDate:'2026-10-11'});
+        if(route==='/api/config')return send(200,{chatAnswerVersion:1,historyWindowVersion:1,localAuth:{claude:true},roomKinds:['chat','project'],participants:publicConfig(env),local:await status({env}),projectName:room.name,room,pcWork:room.kind==='chat'?{available:false}:pcCapabilities(room.root),collaborationPolicy:collaborationPolicyInfo,gitSync:room.kind==='project'?await readProjectSync(room.root):{},pricingDate:'2026-10-11'});
         if(route==='/api/files')return send(200,{files:room.kind==='chat'?[]:await projectFiles(room.root)});
         if(route==='/api/session')return send(200,{messages:await loadSession(room.root)});
         if(route==='/api/deliverables')return send(200,{items:await listDeliverables(dirs.deliverableDir)});
@@ -74,6 +74,7 @@ export function createServer({env=process.env,invoke,invokeLocal,invokeTeam,sync
       if(claudeLogin.active())throw new Error('Claude 로그인 연결을 먼저 완료하거나 취소한 뒤 회의를 시작하세요.');
       const request=validateRequest(data);
       if(room.kind==='chat'&&(!['discuss','draft'].includes(request.workflow||'discuss')||request.files?.length||request.execution))throw new Error('대화방에서는 토론·초안 대화만 사용할 수 있습니다. 파일 작업은 프로젝트 방에서 진행하세요.');
+      if(room.kind==='chat'&&(request.participants.length!==2||!request.participants.includes('gpt')||!request.participants.includes('claude')))throw new Error('대화방은 GPT와 Claude를 함께 선택하세요.');
       if(request.mode==='live'&&request.participants.some(id=>!publicConfig(env).find(p=>p.id===id).ready))throw new Error('선택한 참가자의 API 키를 설정하세요.');
       // Reject before any AI call: the generated-test sandbox only exists on macOS.
       if(request.workflow==='goal'&&process.platform!=='darwin')throw new Error('목표 실행의 테스트 격리는 현재 macOS에서만 지원합니다. AI를 호출하지 않았습니다.');
@@ -83,9 +84,9 @@ export function createServer({env=process.env,invoke,invokeLocal,invokeTeam,sync
       if(busy||claudeLogin.active())return send(409,{error:'진행 중인 회의 또는 Claude 로그인 연결이 있습니다. 완료 후 다시 보내세요.'});busy=true;acquired=true;
       const saved=await loadSession(room.root);
       // Team runs carry their own memory in .ideas/team, so the room transcript is appended rather than replaced.
-      const messages=(request.workflow==='team'||request.historyWindowed===true)?[...saved,{...request.history.at(-1),mode:request.mode,workflow:request.workflow}]:request.history.map((m,index)=>{const previous=saved[index];return previous&&previous.speaker===m.speaker&&previous.text===m.text?previous:{...m,mode:request.mode,workflow:request.workflow};});await saveSession(room.root,messages);
+      const messages=(room.kind==='chat'||request.workflow==='team'||request.historyWindowed===true)?[...saved,{...request.history.at(-1),mode:request.mode,workflow:request.workflow}]:request.history.map((m,index)=>{const previous=saved[index];return previous&&previous.speaker===m.speaker&&previous.text===m.text?previous:{...m,mode:request.mode,workflow:request.workflow};});await saveSession(room.root,messages);
       res.on('close',()=>{if(!res.writableEnded)controller.abort();});res.writeHead(200,{'Content-Type':'application/x-ndjson; charset=utf-8'});
-      const signal=AbortSignal.any([controller.signal,AbortSignal.timeout(request.workflow==='team'?teamBudget(request.budget).minutes*60000+30000:request.workflow==='goal'?goalBudget(request.budget).minutes*60000+30000:request.workflow==='files'?600000:request.mode==='subscription'?300000:120000)]);
+      const signal=AbortSignal.any([controller.signal,AbortSignal.timeout(request.workflow==='team'?teamBudget(request.budget).minutes*60000+30000:request.workflow==='goal'?goalBudget(request.budget).minutes*60000+30000:room.kind==='chat'?600000:request.workflow==='files'?600000:request.mode==='subscription'?300000:120000)]);
       const events=[],generated=new Set();let completed=false,runError;
       const emit=event=>{if(!res.destroyed)res.write(JSON.stringify({at:new Date().toISOString(),...event})+'\n');};
       heartbeat=setInterval(()=>emit({type:'heartbeat'}),15000);heartbeat.unref();
@@ -93,7 +94,7 @@ export function createServer({env=process.env,invoke,invokeLocal,invokeTeam,sync
         event={at:new Date().toISOString(),...event};if(event.type!=='activity')events.push(event);if(['answer','error','goal','summary'].includes(event.type)){messages.push({...event,mode:request.mode,workflow:request.workflow,error:event.type==='error'});const snapshot=JSON.parse(JSON.stringify(messages));persist=persist.then(()=>saveSession(room.root,snapshot));}
         if(event.type==='deliverable'){generated.add(path.relative(room.root,path.join(dirs.deliverableDir,event.id)).split(path.sep).join('/'));}if(event.type==='deliverable')event={...event,url:scopeUrl(event.url,room),files:event.files.map(f=>({...f,url:scopeUrl(f.url,room)}))};
         if(event.type==='done')completed=true;else emit(event);
-      },{env,invoke,invokeLocal,invokeTeam,syncBranch,signal,context,deliverableDir:dirs.deliverableDir,projectRoot:room.root});}catch(error){runError=error;}
+      },{chatRoom:room.kind==='chat',env,invoke,invokeLocal,invokeTeam,syncBranch,signal,context,deliverableDir:dirs.deliverableDir,projectRoot:room.root});}catch(error){runError=error;}
       await persist;
       try{const artifact=await saveArtifact(dirs.artifactDir,request,events);generated.add(path.relative(room.root,path.join(dirs.artifactDir,artifact.id+'.md')).split(path.sep).join('/'));emit({type:'artifact',...artifact,url:scopeUrl(artifact.url,room)});}catch{emit({type:'notice',text:'회의록 파일 저장에 실패했습니다. 브라우저에서 내보내세요.'});}
       if(room.kind==='project'&&generated.size){
